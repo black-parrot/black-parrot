@@ -350,6 +350,11 @@ module bp_be_csr
      ,.data_i(apc_n)
      ,.data_o(apc_r)
      );
+  // apc_r[0] marks a non-canonical fetch target (see bp_be_pipe_int). Report it
+  //   as an invalid address, with bits 63:vaddr_width_p set and bit vaddr_width_p-1 cleared
+  wire [dword_width_gp-1:0] apc_li = apc_r[0]
+    ? {{(dword_width_gp-vaddr_width_p){1'b1}}, 1'b0, apc_r[vaddr_width_p-2:1], 1'b0}
+    : `BSG_SIGN_EXTEND(apc_r, dword_width_gp);
 
   // Just for timing, could remove and save some regs...
   logic [vaddr_width_p-1:0] cfg_npc_r;
@@ -431,14 +436,15 @@ module bp_be_csr
                               ,default: '0
                               };
   // 0, 3 -> instruction address
-  // 1, 12 -> address of the faulting portion of the instruction
+  // 1, 12 -> address of the faulting portion of the instruction, or the
+  //   invalid address of a non-canonical fetch target
   // 2 -> instruction data
   // 4, 5, 6, 7, 13, 15 -> data address
   // 8, 9, 11 -> zero
   wire [dword_width_gp-1:0] tval_li = (exception_ecode_li inside {2})
     ? retire_pkt_cast_i.instr
-    : (exception_ecode_li inside {0, 3})
-      ? `BSG_SIGN_EXTEND(apc_r, dword_width_gp)
+    : ((exception_ecode_li inside {0, 3}) || (apc_r[0] && (exception_ecode_li inside {1, 12})))
+      ? apc_li
       : (exception_ecode_li inside {1, 4, 5, 6, 7, 12, 13, 15})
         ? `BSG_SIGN_EXTEND(retire_pkt_cast_i.vaddr, dword_width_gp)
         : '0;
@@ -696,7 +702,7 @@ module bp_be_csr
               mstatus_li.mpie      = mstatus_lo.mie;
               mstatus_li.mie       = 1'b0;
 
-              mepc_li              = `BSG_SIGN_EXTEND(apc_r, dword_width_gp);
+              mepc_li              = apc_li;
               mtval_li             = '0;
               mcause_li._interrupt = 1'b1;
               mcause_li.ecode      = m_interrupt_icode_li;
@@ -711,7 +717,7 @@ module bp_be_csr
               mstatus_li.spie      = mstatus_lo.sie;
               mstatus_li.sie       = 1'b0;
 
-              sepc_li              = `BSG_SIGN_EXTEND(apc_r, dword_width_gp);
+              sepc_li              = apc_li;
               stval_li             = '0;
               scause_li._interrupt = 1'b1;
               scause_li.ecode      = s_interrupt_icode_li;
@@ -734,7 +740,7 @@ module bp_be_csr
               mstatus_li.spie      = mstatus_lo.sie;
               mstatus_li.sie       = 1'b0;
 
-              sepc_li              = `BSG_SIGN_EXTEND(apc_r, dword_width_gp);
+              sepc_li              = apc_li;
               stval_li             = tval_li;
 
               scause_li._interrupt = 1'b0;
@@ -750,7 +756,7 @@ module bp_be_csr
               mstatus_li.mpie      = mstatus_lo.mie;
               mstatus_li.mie       = 1'b0;
 
-              mepc_li              = `BSG_SIGN_EXTEND(apc_r, dword_width_gp);
+              mepc_li              = apc_li;
               mtval_li             = tval_li;
 
               mcause_li._interrupt = 1'b0;
