@@ -91,7 +91,7 @@ module bp_me_clint_slice
      ,.data_o(mtimesel_r)
      );
 
-  // 8:1 downsample
+  // Downsampled clk_i: one rising edge every 16 cycles
   logic clk_ds_lo;
   bsg_counter_clock_downsample
    #(.width_p(3))
@@ -103,36 +103,66 @@ module bp_me_clint_slice
      ,.clk_r_o(clk_ds_lo)
      );
 
-  logic rt_clk_lo;
+  logic ds_tick_lo;
+  bsg_edge_detect
+   #(.falling_not_rising_p(0))
+   ds_edge
+    (.clk_i(clk_i)
+     ,.reset_i(reset_i)
+
+     ,.sig_i(clk_ds_lo)
+     ,.detect_o(ds_tick_lo)
+     );
+
+  // rt_clk_i ticks cross into clk_i as a toggle: each change of the
+  //   synchronized toggle is one tick. This requires rt_clk_i to run at
+  //   most half as fast as clk_i, and clk_i to run whenever mtime should advance
+  logic rtc_toggle_r, rtc_toggle_sync_lo, rtc_toggle_sync_r;
+  bsg_launch_sync_sync
+   #(.width_p(1))
+   rtc_sync
+    (.iclk_i(rt_clk_i)
+     ,.iclk_reset_i(reset_i)
+     ,.oclk_i(clk_i)
+
+     ,.iclk_data_i(~rtc_toggle_r)
+     ,.iclk_data_o(rtc_toggle_r)
+     ,.oclk_data_o(rtc_toggle_sync_lo)
+     );
+
+  bsg_dff_reset
+   #(.width_p(1))
+   rtc_toggle_reg
+    (.clk_i(clk_i)
+     ,.reset_i(reset_i)
+
+     ,.data_i(rtc_toggle_sync_lo)
+     ,.data_o(rtc_toggle_sync_r)
+     );
+  wire rtc_tick_lo = rtc_toggle_sync_lo ^ rtc_toggle_sync_r;
+
+  // mtimesel selects the tick source: clk_i, the downsampled clock, rt_clk_i, or none
+  logic mtime_tick_li;
   bsg_mux
-   #(.width_p(1), .els_p(4), .harden_p(1))
-   rtc_mux
-    (.data_i({1'b0, rt_clk_i, clk_ds_lo, clk_i})
+   #(.width_p(1), .els_p(4))
+   tick_mux
+    (.data_i({1'b0, rtc_tick_lo, ds_tick_lo, 1'b1})
      ,.sel_i(mtimesel_r)
-     ,.data_o(rt_clk_lo)
+     ,.data_o(mtime_tick_li)
      );
 
-  logic [dword_width_gp-1:0] mtime_gray_r;
-  bsg_async_ptr_gray
-   #(.lg_size_p(dword_width_gp))
-   mtime_gray
-    (.w_clk_i(rt_clk_lo)
-     ,.w_reset_i(reset_i)
-     ,.w_inc_i(1'b1) // Can enable / disable through mtimesel
-     ,.r_clk_i(clk_i)
-     ,.w_ptr_binary_r_o()
-     ,.w_ptr_gray_r_o()
-     ,.w_ptr_gray_r_rsync_o(mtime_gray_r)
-     );
-  // Cannot write the RTC. If needed, raise an issue
-  wire unused = mtime_w_v_li;
-
+  // mtime counts in the clk_i domain, so writes load it directly
   logic [dword_width_gp-1:0] mtime_r;
-  bsg_gray_to_binary
+  wire [dword_width_gp-1:0] mtime_n = mtime_w_v_li ? data_lo : (mtime_r + 1'b1);
+  bsg_dff_reset_en
    #(.width_p(dword_width_gp))
-   g2b
-    (.gray_i(mtime_gray_r)
-     ,.binary_o(mtime_r)
+   mtime_reg
+    (.clk_i(clk_i)
+     ,.reset_i(reset_i)
+
+     ,.en_i(mtime_w_v_li | mtime_tick_li)
+     ,.data_i(mtime_n)
+     ,.data_o(mtime_r)
      );
 
   logic [dword_width_gp-1:0] mtimecmp_r;
