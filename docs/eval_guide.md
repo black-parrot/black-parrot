@@ -56,6 +56,7 @@ FLAGS:
 - DROMAJO_TRACE: Creates a dromajo-based golden trace
 - SPIKE_TRACE: Creates a spike-based golden trace
 - COVERAGE: Generates coverage data for VCS or Verilator
+- VERILATOR_HIERARCHICAL: Verilates each core tile once and reuses it (Verilator only). Multicore builds take less time and memory and simulate faster; builds go to a separate `.hier` results directory, so pass the flag when running too. The perf profiler, watchdog, tracers and cosimulation are not available in this mode
 
 PARAMS:
 - PERF_ENABLE_P: Enable performance profiler

@@ -3,6 +3,18 @@ include $(BP_MK_DIR)/Makefile.paths
 
 # Max number of threads to run verilated model with
 VERILATOR_THREADS ?= 4
+
+# Hierarchical verilation: the modules listed in hier.vlt are verilated once
+#   and reused for every instance, which cuts build time and memory for
+#   multicore configurations. Builds go to a separate .hier results directory,
+#   so pass the same setting when running simulations. Testbench binds into
+#   those modules (tracers, cosimulation, perf and watchdog) are not available.
+VERILATOR_HIERARCHICAL ?= 0
+ifeq ($(VERILATOR_HIERARCHICAL),1)
+DUT_TAG := $(DUT_TAG).hier
+VV_BUILD_OPTS += --hierarchical $(CURDIR)/hier.vlt
+VV_BUILD_OPTS += +define+VERILATOR_HIERARCHICAL
+endif
 ## Tool options
 VV_BUILD_OPTS += -O2
 VV_BUILD_OPTS += --x-assign fast --x-initial fast

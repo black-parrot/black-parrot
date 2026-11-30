@@ -212,6 +212,9 @@ module testbench
      ,.mem_rev_ready_and_i(mem_rev_ready_and_lo)
      );
 
+  // Hierarchical verilation compiles bp_core_tile on its own, where these binds
+  //   cannot reach the testbench signals they use
+`ifndef VERILATOR_HIERARCHICAL
   wire perf_en_li = testbench.perf_enable_p;
   bind bp_be_csr
     bp_be_nonsynth_perf
@@ -359,6 +362,7 @@ module testbench
        ,.reset_i(reset_i)
        ,.en_i(testbench.cce_trace_en_li)
        );
+`endif
 
 // v5.036: Unsupported: Bind with instance list
 `ifndef VERILATOR
