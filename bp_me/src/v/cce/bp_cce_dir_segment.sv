@@ -416,12 +416,15 @@ module bp_cce_dir_segment
         // directory is busy
         busy_o = 1'b1;
 
-        // cnt should be shifted based on LOG2(tag_sets_per_row_lp)
-        // would require tag_sets_per_row_lp to be a power of two
-        for(int j = 0; j < tag_sets_per_row_lp; j++) begin
-          sharers_hits_n[(cnt << 1) + j] = sharers_hits[j];
-          sharers_ways_n[(cnt << 1) + j] = sharers_ways[j];
-          sharers_coh_states_n[(cnt << 1) + j] = sharers_coh_states[j];
+        // Row cnt holds the sharers of LCEs cnt*tag_sets_per_row_lp and up.
+        // Constant LCE indices, rather than indexing by cnt, keep Verilator 5.054
+        //   from recursing without bound when num_lce_p > 1
+        for (int i = 0; i < num_lce_p; i++) begin
+          if ((i / tag_sets_per_row_lp) == cnt) begin
+            sharers_hits_n[i] = sharers_hits[i % tag_sets_per_row_lp];
+            sharers_ways_n[i] = sharers_ways[i % tag_sets_per_row_lp];
+            sharers_coh_states_n[i] = sharers_coh_states[i % tag_sets_per_row_lp];
+          end
         end
 
         // do another read if required (num_lce_p > 2 and rows_per_set_lp >= 2)
