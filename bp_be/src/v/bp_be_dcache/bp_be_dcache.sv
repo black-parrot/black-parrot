@@ -1195,14 +1195,15 @@ module bp_be_dcache
   logic fill_uncached_r;
   logic [paddr_width_p-1:0] fill_paddr_r;
   logic [dword_width_gp-1:0] fill_st_data_r;
+  logic [data_width_p-1:0] fill_ld_data_r;
   bp_be_dcache_decode_s fill_decode_r;
   bsg_dff_en
-   #(.width_p(1+dword_width_gp+paddr_width_p+$bits(bp_be_dcache_decode_s)))
+   #(.width_p(1+dword_width_gp+data_width_p+paddr_width_p+$bits(bp_be_dcache_decode_s)))
    mshr_reg
     (.clk_i(clk_i)
      ,.en_i(blocking_sent)
-     ,.data_i({uncached_tv_r, st_data_tv_r, paddr_tv_r, decode_tv_r})
-     ,.data_o({fill_uncached_r, fill_st_data_r, fill_paddr_r, fill_decode_r})
+     ,.data_i({uncached_tv_r, st_data_tv_r, ld_data_dword_merged, paddr_tv_r, decode_tv_r})
+     ,.data_o({fill_uncached_r, fill_st_data_r, fill_ld_data_r, fill_paddr_r, fill_decode_r})
      );
 
   if (features_p[e_cfg_hit_under_miss])
@@ -1250,7 +1251,12 @@ module bp_be_dcache
   wire [assoc_p-1:0] pseudo_hit =
     (data_mem_pkt_v_i << data_mem_pkt_cast_i.way_id) | (tag_mem_pkt_v_i << tag_mem_pkt_cast_i.way_id);
   assign snoop_hit      = {3{pseudo_hit}};
-  assign snoop_ld_data  = data_mem_data_li;
+  // An upgrade (st_wakeup) resolves the miss with a tag write and no fill or uncached data.
+  //   The block is already resident and unchanged, so replay the dword read at the miss
+  wire snoop_fill_v = data_mem_pkt_v_i & (data_mem_pkt_cast_i.opcode != e_cache_data_mem_read);
+  assign snoop_ld_data  = snoop_fill_v
+    ? data_mem_data_li
+    : {(block_width_p/data_width_p){fill_ld_data_r}};
   assign snoop_paddr    = fill_paddr_r;
   assign snoop_st_data  = fill_st_data_r;
   assign snoop_decode   = fill_decode_r;
