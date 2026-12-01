@@ -14,7 +14,7 @@ progs=(
     streaming_accelerator_loopback
     streaming_accelerator_vdp
     streaming_accelerator_zipline
-    domain fault
+    domain_fault
     epc
     fp_signed_zero
     instr_coherence
