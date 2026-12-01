@@ -218,7 +218,7 @@ module bp_be_dcache
     & (~data_mem_pkt_v_i | data_mem_pkt_yumi_o);
 
   // Snoop signals
-  logic snoop_v;
+  logic snoop_v, snoop_data_v;
   logic [block_width_p-1:0] snoop_ld_data;
   logic [paddr_width_p-1:0] snoop_paddr;
   logic [data_width_p-1:0] snoop_st_data;
@@ -424,13 +424,27 @@ module bp_be_dcache
 
   wire snoop_tv_n = snoop_v;
   bsg_dff
-   #(.width_p(1+3*assoc_p+paddr_width_p+block_width_p+data_width_p+assoc_p+1+$bits(bp_be_dcache_decode_s)))
+   #(.width_p(1+3*assoc_p+paddr_width_p+data_width_p+assoc_p+1+$bits(bp_be_dcache_decode_s)))
    tv_stage_reg
     (.clk_i(clk_i)
-     ,.data_i({snoop_tv_n, way_v_tv_n, store_hit_tv_n, load_hit_tv_n, paddr_tv_n, ld_data_tv_n
+     ,.data_i({snoop_tv_n, way_v_tv_n, store_hit_tv_n, load_hit_tv_n, paddr_tv_n
                ,st_data_tv_n, bank_sel_one_hot_tv_n, uncached_tv_n, decode_tv_n})
-     ,.data_o({snoop_tv_r, way_v_tv_r, store_hit_v_tv_r, load_hit_v_tv_r, paddr_tv_r, ld_data_tv_r
+     ,.data_o({snoop_tv_r, way_v_tv_r, store_hit_v_tv_r, load_hit_v_tv_r, paddr_tv_r
                ,st_data_tv_r, bank_sel_one_hot_tv_r, uncached_tv_r, decode_tv_r})
+     );
+
+  // A snoop only loads data when a data packet carries some. An upgrade (st_wakeup)
+  //   restarts a miss with a tag write and no data; the block is resident and unchanged,
+  //   so the restart reuses the data read when the request missed. This relies on tv
+  //   holding the missing request until the restart, i.e. no hit-under-miss. With
+  //   hit-under-miss (UCE only), every load or AMO restart carries fill or uncached data
+  bsg_dff_en
+   #(.width_p(block_width_p))
+   ld_data_tv_reg
+    (.clk_i(clk_i)
+     ,.en_i(~snoop_v | snoop_data_v)
+     ,.data_i(ld_data_tv_n)
+     ,.data_o(ld_data_tv_r)
      );
 
   logic [lg_assoc_lp-1:0] store_hit_way_tv;
@@ -1250,6 +1264,8 @@ module bp_be_dcache
   wire [assoc_p-1:0] pseudo_hit =
     (data_mem_pkt_v_i << data_mem_pkt_cast_i.way_id) | (tag_mem_pkt_v_i << tag_mem_pkt_cast_i.way_id);
   assign snoop_hit      = {3{pseudo_hit}};
+  // Fills and uncached loads deliver data; data mem reads (writebacks, transfers) do not
+  assign snoop_data_v   = data_mem_pkt_v_i & (data_mem_pkt_cast_i.opcode != e_cache_data_mem_read);
   assign snoop_ld_data  = data_mem_data_li;
   assign snoop_paddr    = fill_paddr_r;
   assign snoop_st_data  = fill_st_data_r;
