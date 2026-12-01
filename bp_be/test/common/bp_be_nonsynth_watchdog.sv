@@ -51,7 +51,7 @@ module bp_be_nonsynth_watchdog
 
         if (!halted && apc_n == apc_r)
           begin
-            stall_cnt <= stall_cnt + (!instret && !wfi);
+            stall_cnt <= stall_cnt + (!instret && !wfi && !waiting);
             halt_cnt <= halt_cnt + (instret && !wfi);
           end
 
