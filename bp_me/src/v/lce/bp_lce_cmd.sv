@@ -463,15 +463,21 @@ module bp_lce_cmd
             tag_mem_pkt_cast_o.opcode = e_cache_tag_mem_set_state;
             tag_mem_pkt_v_o = fsm_cmd_v_li;
 
+            // A wakeup resolves a miss on a block the cache already holds (an upgrade).
+            //   Read the block with the state change so the cache can restart the request
+            //   with its data; the read data itself is not used here
+            data_mem_pkt_cast_o.index = fsm_cmd_header_li.addr[block_byte_offset_lp+:lg_sets_lp];
             data_mem_pkt_cast_o.way_id = fsm_cmd_header_li.payload.way_id[0+:lg_assoc_lp];
+            data_mem_pkt_cast_o.opcode = e_cache_data_mem_read;
+            data_mem_pkt_v_o = fsm_cmd_v_li & (fsm_cmd_header_li.msg_type inside {e_bedrock_cmd_st_wakeup});
 
-            // consume header when tag write consumed by cache
-            fsm_cmd_yumi_lo = tag_mem_pkt_yumi_i;
+            // consume header when tag write (and block read) consumed by cache
+            fsm_cmd_yumi_lo = tag_mem_pkt_yumi_i & (~data_mem_pkt_v_o | data_mem_pkt_yumi_i);
 
             // inform cache that tag is returning to resolve miss
             cache_req_critical_o = fsm_cmd_v_li & (fsm_cmd_header_li.msg_type inside {e_bedrock_cmd_st_wakeup});
 
-            state_n = (tag_mem_pkt_yumi_i && (fsm_cmd_header_li.msg_type inside {e_bedrock_cmd_st_wakeup}))
+            state_n = (fsm_cmd_yumi_lo && (fsm_cmd_header_li.msg_type inside {e_bedrock_cmd_st_wakeup}))
                       ? e_coh_ack
                       : state_r;
           end

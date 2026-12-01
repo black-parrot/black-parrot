@@ -1180,7 +1180,20 @@ module bp_be_dcache
     else
       state_n = state_r;
 
-  assign fill_restart_tv = critical_recv;
+  // An upgrade (st_wakeup) only changes the tag state, so the engine reads the block
+  //   alongside it. The request restarts the next cycle, with the read data
+  wire critical_read = data_mem_pkt_v_i & (data_mem_pkt_cast_i.opcode == e_cache_data_mem_read);
+  logic reread_r;
+  bsg_dff_reset
+   #(.width_p(1))
+   reread_reg
+    (.clk_i(clk_i)
+     ,.reset_i(reset_i)
+     ,.data_i(critical_recv & critical_read)
+     ,.data_o(reread_r)
+     );
+
+  assign fill_restart_tv = (critical_recv & ~critical_read) | reread_r;
 
   // synopsys sync_set_reset "reset_i"
   always_ff @(posedge clk_i)
@@ -1240,17 +1253,20 @@ module bp_be_dcache
     end
   else
     begin : nhum
-      assign snoop_v     = !is_ready | blocking_sent;
+      assign snoop_v     = !is_ready | blocking_sent | reread_r;
       assign fill_hazard = '0;
     end
 
   /////////////////////////////////////////////////////////////////////////////
   // Snoop Logic
   /////////////////////////////////////////////////////////////////////////////
-  wire [assoc_p-1:0] pseudo_hit =
-    (data_mem_pkt_v_i << data_mem_pkt_cast_i.way_id) | (tag_mem_pkt_v_i << tag_mem_pkt_cast_i.way_id);
+  // A reread restart takes the way of the read and its data, which is in the same
+  //   (way-rotated) bank layout as fill data
+  wire [assoc_p-1:0] pseudo_hit = reread_r
+    ? (assoc_p'(1) << data_mem_pkt_way_r)
+    : (data_mem_pkt_v_i << data_mem_pkt_cast_i.way_id) | (tag_mem_pkt_v_i << tag_mem_pkt_cast_i.way_id);
   assign snoop_hit      = {3{pseudo_hit}};
-  assign snoop_ld_data  = data_mem_data_li;
+  assign snoop_ld_data  = reread_r ? data_mem_data_lo : data_mem_data_li;
   assign snoop_paddr    = fill_paddr_r;
   assign snoop_st_data  = fill_st_data_r;
   assign snoop_decode   = fill_decode_r;
