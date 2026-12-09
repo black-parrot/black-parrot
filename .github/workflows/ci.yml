@@ -10,6 +10,10 @@ name: CI
 # black-parrot-tools image they're built for. `deps` picks the releases once,
 # so every job in a run uses the same ones.
 #
+# Runs on pull requests from contributors without write access wait for a
+# maintainer to approve them (repository setting: Actions > General > "Require
+# approval for all external contributors").
+#
 # Jobs run on GitHub's newest Ubuntu VM (ubuntu-latest), which only hosts
 # Docker. Steps inside the platform image use `make -C docker run`, the same
 # target maintainers use locally: the workspace is mounted at its own path and
