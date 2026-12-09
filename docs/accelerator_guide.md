@@ -118,9 +118,7 @@ the example accelerator RTL.
 ## Current Regression Entry Points
 
 For current master, the most reliable in-tree accelerator-related execution references are the
-accelerator `bp-tests` programs listed in `ci/sim-nocosim.sh`.
-
-That CI flow currently includes:
+accelerator `bp-tests` programs listed in `ci/nocosim.list` (programs Dromajo can't cosimulate):
 
 - `coherent_accelerator_vdp`
 - `streaming_accelerator_loopback`
@@ -130,10 +128,13 @@ That CI flow currently includes:
 These program names are a better current reference point than the older stale demo names previously
 documented here.
 
-Because the CI helper wraps the actual per-test invocation, this guide does not currently prescribe a
-single manual one-line command for each program. Instead, contributors should treat the CI-listed
-programs above as the maintained regression entry points and trace from the CI scripts into the
-normal simulation flow when they need a specific local invocation.
+Each one runs with the normal simulation flow, for example:
+
+```
+make -C bp_top/verilator build.verilator sim.verilator CFG=<cfg> SUITE=bp-tests PROG=coherent_accelerator_vdp
+```
+
+and `make sim.nocosim CFG=<cfg> COSIM=none` runs the whole list (see `ci/ci.mk`).
 
 ## Development Workflow Suggestions
 

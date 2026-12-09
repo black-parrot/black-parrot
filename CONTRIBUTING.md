@@ -6,7 +6,7 @@
 - **bp_me/** contains the memory-end (ME) of BlackParrot, responsible for servicing memory/IO requests as well as maintaining cache coherence between BlackParrot cores.
 - **bp_top/** contains configurations of FE, BE, and ME components. For instance, tile components and NOC assemblies.
 - **bp_common/** contains the interface components which connect FE, BE and ME. FE, BE, ME may depend on bp\_common, but not each other.
-- **ci/** contains scripts used to run Continuous Integration jobs, mostly using the same Makefile commands but with additional data collection.
+- **ci/** contains the Continuous Integration scripts and program lists; `ci/ci.mk` has the Makefile targets CI runs (`make deps`, `make sim.<list>`).
 - **docs/** contains documentation, images, guides and links to document Blackparrot.
 - **external/** contains third-party dependencies
 
