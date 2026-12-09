@@ -85,6 +85,7 @@ An ideal collaboration looks like the following:
 - Make separate commits for moving files, cleaning files and functional changes.
 - Rebase away 'temporary' or 'broken' commits.
 - Code should lint in both Verilator and VCS (if you have access to it).
+- CI on a pull request from a fork waits for a maintainer to approve it ("Approve and run workflows"), again after each push.
 - Don't commit intermediate or generated files.
 
 ## Stable branches
