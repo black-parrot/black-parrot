@@ -1,0 +1,61 @@
+name: Alert
+
+# Turns failures nobody would otherwise see into issues. When CI fails on the
+# default branch (a push, the weekly schedule or a manual dispatch), opens an
+# issue labeled ci-alert, "CI failing on master" (or comments on the open
+# one); when CI passes there again, closes it. The weekly run is what catches
+# a new black-parrot-tools or black-parrot-sdk release that breaks the build.
+#
+# workflow_run only fires for this file as it is on the default branch.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  issues: write
+
+jobs:
+  alert:
+    runs-on: ubuntu-latest
+    if: >-
+      contains(fromJSON('["success", "failure", "timed_out"]'), github.event.workflow_run.conclusion) &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      WORKFLOW: ${{ github.event.workflow_run.name }}
+      EVENT: ${{ github.event.workflow_run.event }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+      CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - name: Open, update or close the issue
+        run: |
+          if [ "$BRANCH" != "$DEFAULT_BRANCH" ] || [ "$EVENT" = pull_request ]; then
+            echo "Not watched: $WORKFLOW ($EVENT) on $BRANCH"
+            exit 0
+          fi
+          title="$WORKFLOW failing on $BRANCH"
+
+          issue=$(gh issue list --label ci-alert --state open --limit 100 --json number,title |
+            jq -r --arg t "$title" '.[] | select(.title == $t) | .number' | head -n1)
+          run="[$WORKFLOW run]($RUN_URL) at ${SHA::7}"
+
+          if [ "$CONCLUSION" = success ]; then
+            if [ -n "$issue" ]; then
+              gh issue comment "$issue" --body "Passing again: $run."
+              gh issue close "$issue"
+            fi
+          elif [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "Still failing: $run."
+          else
+            gh label create ci-alert --color d73a4a \
+              --description 'Opened by the Alert workflow; closes itself when the run passes' --force
+            gh issue create --title "$title" --label ci-alert --body "$run ended with \`$CONCLUSION\`.
+
+          This issue closes itself when the next $WORKFLOW run on \`$BRANCH\` passes."
+          fi

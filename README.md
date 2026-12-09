@@ -1,5 +1,5 @@
 ![BlackParrot Logo](docs/bp_logo.png)
-# BlackParrot: A Linux-Capable Accelerator Host RISC-V Multicore [![License](https://img.shields.io/badge/License-BSD%203--Clause-blue.svg)](https://opensource.org/licenses/BSD-3-Clause) [![Gitlab CI](https://gitlab.com/bespoke-silicon-group/black-parrot/badges/master/pipeline.svg)](https://gitlab.com/bespoke-silicon-group/black-parrot/pipelines) [![Contributors](https://img.shields.io/github/contributors/black-parrot/black-parrot.svg?style=flat)]()
+# BlackParrot: A Linux-Capable Accelerator Host RISC-V Multicore [![License](https://img.shields.io/badge/License-BSD%203--Clause-blue.svg)](https://opensource.org/licenses/BSD-3-Clause) [![CI](https://github.com/black-parrot/black-parrot/actions/workflows/ci.yml/badge.svg)](https://github.com/black-parrot/black-parrot/actions/workflows/ci.yml) [![Contributors](https://img.shields.io/github/contributors/black-parrot/black-parrot.svg?style=flat)]()
 
 BlackParrot aims to be the default open-source, Linux-capable, cache-coherent, RV64GC+ multicore used by the world.
 Although originally developed by the University of Washington and Boston University, BlackParrot strives to be community-driven and infrastructure agnostic, a core which is Pareto optimal in terms of power, performance, area and complexity.
@@ -75,6 +75,15 @@ And some lesser tested, maintenance operations
     make tidy;           # unpatches submodules
     make bleach;         # deinitializes submodules
 
+To build and simulate without building the tools and SDK yourself, download their prebuilt releases
+and work in the black-parrot-tools image they're built for (as CI does):
+
+    make deps;                                   # latest black-parrot-tools and black-parrot-sdk releases into work/deps
+    make -C docker shell;                        # a shell in the image (see docker/Makefile)
+    export BP_TOOLS_INSTALL_DIR=$PWD/work/deps/tools BP_SDK_INSTALL_DIR=$PWD/work/deps/sdk BP_RISCV_DIR=$PWD/work/deps/riscv
+    make checkout libs_lite;
+    make sim.riscv-tests COSIM=spike;            # what CI runs (COSIM=dromajo|spike|none, CFG=...)
+
 Once you have a BlackParrot environment set up, you can follow the RTL evaluation guide here to
 test the core RTL: [Evaluation Guide](docs/eval_guide.md)
 
@@ -125,7 +134,7 @@ coherence protocol and its implementation in BlackParrot.
 A key feature of using BlackParrot is that it has been heavily validated in both silicon and FPGA implementations.  All BlackParrot tapeouts and FPGA environments can be found at [BlackParrot Examples](https://github.com/black-parrot-examples/). Taped out BlackParrot yourself and want to share tips and tricks? Let us know and we can add it to the collection! Looking to implement BlackParrot in a physical system? Take a look at our [CAD Backend Guide](docs/backend_guide.md).
 
 ## Continuous Integration
-Upon commit to the listed branch, a functional regression consisting of full-system tests and module level tests is run and checked for correctness. Additionally, the design is checked with Synopsys DC to verify synthesizability. Work is in progress to continuously monitor PPA.
+GitHub Actions (`.github/workflows/ci.yml`) builds BlackParrot with Verilator on every pull request, every push to master and weekly, against the latest [black-parrot-tools](https://github.com/black-parrot/black-parrot-tools) and [black-parrot-sdk](https://github.com/black-parrot-sdk/black-parrot-sdk) releases, on Ubuntu 26.04 and RHEL 10. It runs riscv-tests on the unicore with every instruction checked by Dromajo and, separately, by Spike cosimulation. Programs that fail today, each with its tracking issue, are in `ci/known-failing.list`. More suites and configurations will follow.
 
 ## Help us out
 

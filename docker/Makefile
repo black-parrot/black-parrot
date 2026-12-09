@@ -1,42 +1,58 @@
-TOP ?= $(shell git rev-parse --show-toplevel)
+## Runs the CI images locally. BlackParrot builds and simulates in the
+## black-parrot-tools images (the tools' runtime dependencies are BlackParrot's
+## build dependencies), so this repo has no Dockerfiles of its own. The repo is
+## mounted at its own path and the container runs as you, so files it writes
+## are yours and absolute paths match inside and outside the container.
+##
+##   make -C docker shell                       # interactive shell
+##   make -C docker run CMD="make libs_lite"    # one command
+##   make -C docker shell PLATFORM=rhel10
+##   make -C docker pull                        # update the image
 
-# Settings for docker image
-DOCKER_PLATFORM ?=
-USE_LOCAL_CREDENTIALS ?=
+TOP := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/..)
 
-# Supported platforms
-ALL_PLATFORMS := $(subst Dockerfile.,,$(wildcard Dockerfile.*))
-ifneq ($(filter $(DOCKER_PLATFORM),$(ALL_PLATFORMS)),$(DOCKER_PLATFORM))
-$(error DOCKER_PLATFORM "$(DOCKER_PLATFORM)" is invalid. Allowed values: $(ALL_PLATFORMS)")
+PLATFORMS := ubuntu26.04 rhel10
+PLATFORM  ?= ubuntu26.04
+ifeq (,$(filter $(PLATFORM),$(PLATFORMS)))
+$(error PLATFORM "$(PLATFORM)" is not one of: $(PLATFORMS))
 endif
 
-docker-run: ## mounts as a docker container
-docker-run: run-$(DOCKER_PLATFORM)
-run-%: build-%
-	@$(eval CONTAINER_NAME := $(notdir $(TOP)))
-	@$(eval CONTAINER_NAME := $(notdir $(TOP)))
-	@$(eval DOCKER_WORKMNT := $(TOP):/work/$(CONTAINER_NAME))
-	@$(eval DOCKER_WORKVOL := --volume=$(DOCKER_WORKMNT))
-	@$(eval DOCKER_RUNARGS += $(if $(USE_LOCAL_CREDENTIALS),--volume=$(DOCKER_WORKMNT),))
-	@$(eval DOCKER_RUNARGS += $(if $(USE_LOCAL_CREDENTIALS),--network=host,))
-	@docker run $(DOCKER_RUNARGS) -it $(CONTAINER_NAME)
+# Published from black-parrot-tools master; its Dockerfiles are in that repo
+IMAGE ?= ghcr.io/black-parrot/black-parrot-tools:$(PLATFORM)
 
-docker-build: ## creates a docker image
-docker-build: build-$(DOCKER_PLATFORM)
-build-%: Dockerfile.% entrypoint.%.sh requirements.txt
-	@$(eval CONTAINER_NAME := $(notdir $(TOP)))
-	@$(eval USER_NAME      := $(if $(USE_LOCAL_CREDENTIALS),$(USER),build))
-	@$(eval USER_ID        := $(if $(USE_LOCAL_CREDENTIALS),$(shell id -u),1234))
-	@$(eval GROUP_NAME     := $(if $(USE_LOCAL_CREDENTIALS),$(USER),build))
-	@$(eval GROUP_ID       := $(if $(USE_LOCAL_CREDENTIALS),$(shell id -g),5678))
-	@$(eval OTHER_GROUPS   := $(if $(USE_LOCAL_CREDENTIALS),$(shell id --groups),))
-	@docker build . -f $< \
-		--progress=plain --network=host \
-		--build-arg BUILDKIT_INLINE_CACHE=1 --cache-from $(CONTAINER_NAME) \
-		--build-arg USER_NAME="$(USER_NAME)" \
-		--build-arg USER_ID="$(USER_ID)" \
-		--build-arg GROUP_NAME="$(GROUP_NAME)" \
-		--build-arg GROUP_ID="$(GROUP_ID)" \
-		--build-arg OTHER_GROUPS="$(OTHER_GROUPS)" \
-		-t $(CONTAINER_NAME)
+# docker or podman
+DOCKER ?= docker
 
+# Extra `docker run` arguments, e.g. DOCKER_ARGS="-v /gro/cad:/cad"
+DOCKER_ARGS ?=
+
+CMD ?= bash
+
+# When this repo is a submodule, mount the meta-repo: installs go there
+SUPERPROJECT := $(shell git -C $(TOP) rev-parse --show-superproject-working-tree 2>/dev/null)
+MOUNT := $(or $(SUPERPROJECT),$(TOP))
+
+# Run as the calling user. Rootless podman maps your uid itself.
+ifneq (,$(findstring podman,$(DOCKER)))
+USER_ARGS := --userns=keep-id
+else
+USER_ARGS := --user $(shell id -u):$(shell id -g)
+endif
+
+RUN_ARGS = --rm $(if $(shell [ -t 0 ] && echo tty),-it,-i) $(USER_ARGS) \
+	-v $(MOUNT):$(MOUNT) -w $(TOP) $(DOCKER_ARGS) $(IMAGE)
+
+.PHONY: help shell run pull
+
+help: ## lists targets
+	@grep -hE '^[a-z]+:.*## ' $(MAKEFILE_LIST) \
+		| awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-8s\033[0m %s\n", $$1, $$2}'
+
+shell: ## opens a shell in the image
+	$(DOCKER) run $(RUN_ARGS) bash
+
+run: ## runs CMD in the image
+	$(DOCKER) run $(RUN_ARGS) bash -c '$(value CMD)'
+
+pull: ## pulls the image black-parrot-tools CI published from master
+	$(DOCKER) pull $(IMAGE)
