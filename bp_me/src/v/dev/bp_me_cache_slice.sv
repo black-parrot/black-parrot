@@ -165,6 +165,7 @@ module bp_me_cache_slice
           );
       assign dma_pkt_cast_o[i].write_not_read = dma_pkt_lo[i].write_not_read;
       assign dma_pkt_cast_o[i].mask = dma_pkt_lo[i].mask;
+      assign dma_pkt_cast_o[i].uncached_op = dma_pkt_lo[i].uncached_op;
       assign dma_pkt_o[i] = dma_pkt_cast_o[i];
     end
 
