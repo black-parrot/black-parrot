@@ -683,6 +683,8 @@ module bp_core_tile
          // TODO: Parameterizable?
          ,.dest_wh_cord_i('1)
          ,.dest_wh_cid_i('0)
+         // The L2 issues no uncached ops; send any to memory, which reports them
+         ,.dest_io_wh_cord_i('1)
          );
     end
 

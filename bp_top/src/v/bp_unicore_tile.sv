@@ -248,6 +248,8 @@ module bp_unicore_tile
          ,.my_wh_cid_i(cid_li)
          ,.dest_wh_cord_i(dst_cord_li)
          ,.dest_wh_cid_i(dst_cid_li)
+         // The L2 issues no uncached ops; send any to memory, which reports them
+         ,.dest_io_wh_cord_i(dst_cord_li)
          );
     end
 
