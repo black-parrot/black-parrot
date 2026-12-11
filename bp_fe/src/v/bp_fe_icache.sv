@@ -190,7 +190,9 @@ module bp_fe_icache
 
   // Accept requests when we're in ready state and there's no blocked request in TL
   // Also accept request when 'forced'
-  assign yumi_o = v_i & tl_we;
+  // Yield to a pending LCE tag packet without preventing the current TL entry from draining
+  wire tag_mem_yield = cache_req_lock_i & tag_mem_pkt_v_i & ~is_recover;
+  assign yumi_o = v_i & tl_we & (~tag_mem_yield | force_i);
 
   ///////////////////////////
   // Tag Mem Storage
