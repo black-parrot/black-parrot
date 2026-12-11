@@ -1,0 +1,153 @@
+name: CI
+
+# Replaces the GitLab pipeline, which needed BSG's licensed VCS, Xcelium and
+# Design Compiler runners. BlackParrot builds with Verilator and runs program
+# lists (ci/<list>.list) with cosimulation: every committed instruction is
+# checked against Dromajo and, separately, against Spike.
+#
+# Everything builds against prebuilt releases: black-parrot-tools (Verilator)
+# and black-parrot-sdk (Dromajo, Spike, RISC-V programs), inside the
+# black-parrot-tools image they're built for. `deps` picks the releases once,
+# so every job in a run uses the same ones.
+#
+# Runs on pull requests from contributors without write access wait for a
+# maintainer to approve them (repository setting: Actions > General > "Require
+# approval for all external contributors").
+#
+# Jobs run on GitHub's newest Ubuntu VM (ubuntu-latest), which only hosts
+# Docker. Steps inside the platform image use `make -C docker run`, the same
+# target maintainers use locally: the workspace is mounted at its own path and
+# the container runs as the runner's uid/gid.
+
+on:
+  push:
+    branches: [master, main, 'ci_*']
+  pull_request:
+  # Weekly on master, so new tools and SDK releases are tested even when
+  # nothing here changes; failures open a ci-alert issue (alert.yml)
+  schedule:
+    - cron: '17 8 * * 1'  # Mondays 08:17 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DEPS: ${{ github.workspace }}/work/deps
+
+jobs:
+  # Lints the workflow files (with shellcheck on their run: scripts) and ci/
+  lint-workflows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7
+      - name: shellcheck ci/
+        run: docker run --rm -v "$PWD:/repo" -w /repo koalaman/shellcheck:v0.11.0 ci/*.sh
+
+  # Picks the black-parrot-tools and black-parrot-sdk releases for this run
+  deps:
+    runs-on: ubuntu-latest
+    outputs:
+      tools_tag: ${{ steps.tags.outputs.tools_tag }}
+      sdk_tag: ${{ steps.tags.outputs.sdk_tag }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Latest releases
+        id: tags
+        run: |
+          tools=$(gh release view --repo black-parrot/black-parrot-tools --json tagName -q .tagName)
+          sdk=$(gh release view --repo black-parrot-sdk/black-parrot-sdk --json tagName -q .tagName)
+          echo "tools_tag=$tools" >> "$GITHUB_OUTPUT"
+          echo "sdk_tag=$sdk" >> "$GITHUB_OUTPUT"
+          {
+            echo "- black-parrot-tools: [$tools](https://github.com/black-parrot/black-parrot-tools/releases/tag/$tools)"
+            echo "- black-parrot-sdk: [$sdk](https://github.com/black-parrot-sdk/black-parrot-sdk/releases/tag/$sdk)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Builds the unicore with Verilator and runs riscv-tests, checked by Dromajo
+  # or Spike (make sim.riscv-tests: ci/ci.mk, ci/sim.sh)
+  sim:
+    needs: deps
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu26.04, rhel10]
+        cosim: [dromajo, spike]
+        cfg: [e_bp_unicore_cfg]
+        list: [riscv-tests]
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      COSIM: ${{ matrix.cosim }}
+      CFG: ${{ matrix.cfg }}
+      LIST: ${{ matrix.list }}
+      TOOLS_TAG: ${{ needs.deps.outputs.tools_tag }}
+      SDK_TAG: ${{ needs.deps.outputs.sdk_tag }}
+    steps:
+      # Don't leave this repo's token in git config: make clones submodules
+      # from other repos, and sending the token there can get a 401
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download tools and SDK
+        run: ci/deps.sh "$PLATFORM"
+
+      - name: Check out submodules, build libraries
+        run: |
+          make -C docker run PLATFORM="$PLATFORM" \
+            DOCKER_ARGS="-e BP_TOOLS_INSTALL_DIR=$DEPS/tools -e BP_SDK_INSTALL_DIR=$DEPS/sdk -e BP_RISCV_DIR=$DEPS/riscv" \
+            CMD='make checkout && make libs_lite'
+
+      - name: Run ${{ matrix.list }} on ${{ matrix.cfg }} (${{ matrix.cosim }})
+        run: |
+          # shellcheck disable=SC2016 # CMD expands in the container
+          make -C docker run PLATFORM="$PLATFORM" \
+            DOCKER_ARGS="-e BP_TOOLS_INSTALL_DIR=$DEPS/tools -e BP_SDK_INSTALL_DIR=$DEPS/sdk -e BP_RISCV_DIR=$DEPS/riscv -e CFG -e COSIM -e LIST" \
+            CMD='make sim.$LIST CFG=$CFG COSIM=$COSIM'
+
+      - name: Summary
+        if: always()
+        run: |
+          summary=results/ci/$CFG.$COSIM/$LIST/summary.txt
+          [ -f "$summary" ] || exit 0
+          {
+            echo "### $LIST on $CFG, $COSIM cosimulation ($PLATFORM)"
+            echo
+            for r in PASS XFAIL FAIL XPASS; do echo "- $r: $(grep -c "^$r " "$summary")"; done
+            if grep -q -E '^(FAIL|XPASS) ' "$summary"; then
+              echo
+              echo '| result | program |'
+              echo '|---|---|'
+              grep -E '^(FAIL|XPASS) ' "$summary" | awk '{print "| " $1 " | `" $2 "` |"}'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: sim-${{ matrix.platform }}-${{ matrix.cfg }}-${{ matrix.cosim }}-${{ matrix.list }}
+          path: results/ci
+          retention-days: 14
+
+  # The one check branch protection requires: passes only if every job above
+  # passed, so the required check doesn't change when the matrices do
+  ci-ok:
+    if: always()
+    needs: [lint-workflows, deps, sim]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check job results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done

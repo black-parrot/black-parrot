@@ -17,3 +17,4 @@ libs_bsg: ## addition RTL libraries for BSG users
 libs_bsg: libs
 	# Placeholder
 
+include $(TOP)/ci/ci.mk

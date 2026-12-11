@@ -1,0 +1,21 @@
+# BlackParrot tests that Dromajo can't cosimulate (accelerators, interrupts, uncached and misaligned accesses)
+bp-tests/aviary_rom
+bp-tests/coherent_accelerator_vdp
+bp-tests/streaming_accelerator_loopback
+bp-tests/streaming_accelerator_vdp
+bp-tests/streaming_accelerator_zipline
+bp-tests/domain_fault
+bp-tests/epc
+bp-tests/fp_signed_zero
+bp-tests/instr_coherence
+bp-tests/l2_uncached
+bp-tests/m_external_interrupt
+bp-tests/s_external_interrupt
+bp-tests/misaligned_instructions_virtual_memory
+bp-tests/misaligned_instructions_advanced_jumps
+bp-tests/misaligned_instructions_basic_jumps
+bp-tests/misaligned_ldst
+bp-tests/readonly
+bp-tests/timer_interrupt
+bp-tests/uncached_mode
+bp-tests/unhandled_trap

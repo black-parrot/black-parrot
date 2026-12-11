@@ -1,0 +1,5 @@
+# Programs that fail on BlackParrot today, each with the issue tracking it.
+# ci/sim.sh still runs them: a failure is expected (XFAIL) and doesn't fail
+# the run, but a pass (XPASS) does, so an entry is removed as soon as its
+# issue is fixed.
+riscv-tests/rv64mzicbo-p-zero  # black-parrot#1342: cbo.zero doesn't clear the line

@@ -1,0 +1,12 @@
+# Keeps the CI plumbing current: GitHub Actions versions (actions/checkout,
+# actions/upload-artifact, ...), one PR. The tools and SDK come from their
+# latest releases on every run, so they need no updates here.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
