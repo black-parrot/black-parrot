@@ -340,12 +340,13 @@ module bp_be_csr
      ,.data_o(debug_mode_r)
      );
 
+  // Loads the boot PC (cfg npc) during reset as well as while frozen, so a
+  //   core whose freeze is low out of reset boots from npc, not from 0
   logic [vaddr_width_p-1:0] apc_n, apc_r;
-  bsg_dff_reset
+  bsg_dff
    #(.width_p(vaddr_width_p))
    apc_reg
     (.clk_i(clk_i)
-     ,.reset_i(reset_i)
 
      ,.data_i(apc_n)
      ,.data_o(apc_r)
@@ -392,7 +393,7 @@ module bp_be_csr
         ? retire_pkt_cast_i.npc
         : apc_r;
 
-  assign apc_n = (enter_debug | cfg_bus_cast_i.freeze) ? debug_halt_pc : core_npc;
+  assign apc_n = (reset_i | enter_debug | cfg_bus_cast_i.freeze) ? debug_halt_pc : core_npc;
 
   bsg_dff_reset
    #(.width_p(2), .reset_val_p({`PRIV_MODE_M}))
