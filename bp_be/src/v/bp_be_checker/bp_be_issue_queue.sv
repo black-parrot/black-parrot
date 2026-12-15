@@ -55,23 +55,23 @@ module bp_be_issue_queue
     logic                          wrap;
     logic [mem_ptr_width_lp-1:0]   mem;
     logic [entry_ptr_width_lp-1:0] entry;
-  } wptr_n, wptr_r, rptr_n, rptr_r, cptr_n, cptr_r;
+  } wptr_n, wptr_r, rptr_n, rptr_r, cptr_n, cptr_r, rptr_pre;
 
   // Status
   wire ack     = (fe_queue_ready_and_o & fe_queue_v_i);
   wire empty   = (rptr_r == wptr_r);
-  wire empty_n = (rptr_n == wptr_n);
   wire full    = (cptr_r.mem == wptr_r.mem) && (cptr_r.wrap != wptr_r.wrap);
   wire full_n  = (cptr_n.mem == wptr_n.mem) && (cptr_n.wrap != wptr_n.wrap);
 
   // Operations
-  logic [op_ptr_width_lp-1:0] enq, deq, read;
+  logic [op_ptr_width_lp-1:0] enq, deq, read, read_adv;
   wire enq_catchup  = 1'b1; // Enqueue always allocates a new queue entry
   wire read_catchup = (rptr_r.entry + read_size_i >= read_cnt_i);
   wire deq_catchup  = (cptr_r.entry + cmt_size_i  >= cmt_cnt_i );
 
   assign enq  = ack    ? enq_catchup  ? (entry_cinstr_gp - wptr_r.entry) : '0          : '0;
-  assign read = read_i ? read_catchup ? (entry_cinstr_gp - rptr_r.entry) : read_size_i : '0;
+  assign read_adv = read_catchup ? (entry_cinstr_gp - rptr_r.entry) : read_size_i;
+  assign read = read_i ? read_adv : '0;
   assign deq  = cmt_i  ? deq_catchup  ? (entry_cinstr_gp - cptr_r.entry) : cmt_size_i  : '0;
 
   // Calculate next pointer jump
@@ -112,8 +112,11 @@ module bp_be_issue_queue
 
   logic [fetch_width_p-1:0] queue_instr, queue_instr_n;
   assign queue_instr = fe_queue_cast_i.instr;
-  wire preissue_v = (|read & ~empty_n) | roll_i | (|enq & empty);
-  wire bypass_preissue = (wptr_r == rptr_n);
+  // Preissue assumes the read, so that read_i only gates preissue_v
+  wire [ptr_width_lp-1:0] rptr_adv = rptr_r + read_adv;
+  assign rptr_pre = clr_i ? '0 : roll_i ? (cptr_r + deq) : empty ? rptr_r : rptr_adv;
+  wire preissue_v = (|read & ~clr_i & (rptr_adv != wptr_n)) | roll_i | (|enq & empty);
+  wire bypass_preissue = (wptr_r == rptr_pre);
   bsg_mem_1r1w
    #(.width_p(fetch_width_p), .els_p(fe_queue_fifo_els_p))
    preissue_fifo_mem
@@ -123,11 +126,11 @@ module bp_be_issue_queue
      ,.w_addr_i(wptr_r.mem)
      ,.w_data_i(queue_instr)
      ,.r_v_i(~bypass_preissue)
-     ,.r_addr_i(rptr_n.mem)
+     ,.r_addr_i(rptr_pre.mem)
      ,.r_data_o(queue_instr_n)
      );
 
-  wire [entry_ptr_width_lp-1:0] preissue_entry_sel = bypass_preissue ? wptr_r.entry : rptr_n.entry;
+  wire [entry_ptr_width_lp-1:0] preissue_entry_sel = bypass_preissue ? wptr_r.entry : rptr_pre.entry;
   logic [fetch_cinstr_p:0][cinstr_width_gp-1:0] queue_instr_raw;
   assign queue_instr_raw[0+:fetch_cinstr_p] = bypass_preissue ? queue_instr : queue_instr_n;
   assign queue_instr_raw[fetch_cinstr_p] = '0;
@@ -317,6 +320,12 @@ module bp_be_issue_queue
       issue_pkt_cast_o.imm                  = decoded_imm_lo;
       issue_pkt_cast_o.branch_metadata_fwd  = fe_queue_lo.branch_metadata_fwd;
     end
+
+  // synopsys translate_off
+  always_ff @(negedge clk_i) begin
+    assert(reset_i !== '0 || ~preissue_v || (rptr_pre == rptr_n)) else $error("Preissue pointer mismatch\n");
+  end
+  // synopsys translate_on
 
 endmodule
 
