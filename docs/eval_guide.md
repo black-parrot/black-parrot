@@ -87,7 +87,7 @@ make -C bp_top/verilator build.verilator sim.verilator
 
 **RISC-V ISA Simple Test**
 ```bash
-make -C bp_top/verilator build.verilator sim.verilator PROG=rv64ui-p-simple CFG=e_bp_unicore_cfg
+make -C bp_top/verilator build.verilator sim.verilator SUITE=riscv-tests PROG=rv64ui-p-simple CFG=e_bp_unicore_cfg
 ```
 - Validates: Correctness of basic integer instructions (RV64I).
 
