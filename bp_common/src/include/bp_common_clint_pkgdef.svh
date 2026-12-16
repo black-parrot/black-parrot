@@ -16,7 +16,7 @@
   localparam mtimesel_reg_match_addr_gp = dev_addr_width_gp'('h0_8???);
 
   localparam mtime_reg_addr_gp          = dev_addr_width_gp'('h0_bff8);
-  localparam mtime_reg_match_addr_gp    = dev_addr_width_gp'('h0_bff?);
+  localparam mtime_reg_match_addr_gp    = dev_addr_width_gp'('b1011_1111_1111_1???);
 
   localparam plic_reg_base_addr_gp      = dev_addr_width_gp'('h0_c000);
   localparam plic_reg_match_addr_gp     = dev_addr_width_gp'('h0_c00?);
