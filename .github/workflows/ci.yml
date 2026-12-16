@@ -71,8 +71,10 @@ jobs:
             echo "- black-parrot-sdk: [$sdk](https://github.com/black-parrot-sdk/black-parrot-sdk/releases/tag/$sdk)"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # Builds the unicore with Verilator and runs riscv-tests, checked by Dromajo
-  # or Spike (make sim.riscv-tests: ci/ci.mk, ci/sim.sh)
+  # Builds a configuration with Verilator and runs a program list on it,
+  # checked by Dromajo or Spike (make sim.<list>: ci/ci.mk, ci/sim.sh): all of
+  # riscv-tests on the unicore, and a smoke list on the multicore_1
+  # configurations (FSM and microcoded CCE)
   sim:
     needs: deps
     runs-on: ubuntu-latest
@@ -84,6 +86,11 @@ jobs:
         cosim: [dromajo, spike]
         cfg: [e_bp_unicore_cfg]
         list: [riscv-tests]
+        include:
+          - {platform: ubuntu26.04, cosim: dromajo, cfg: e_bp_multicore_1_cfg, list: smoke}
+          - {platform: rhel10, cosim: dromajo, cfg: e_bp_multicore_1_cfg, list: smoke}
+          - {platform: ubuntu26.04, cosim: dromajo, cfg: e_bp_multicore_1_cce_ucode_cfg, list: smoke}
+          - {platform: rhel10, cosim: dromajo, cfg: e_bp_multicore_1_cce_ucode_cfg, list: smoke}
     env:
       PLATFORM: ${{ matrix.platform }}
       COSIM: ${{ matrix.cosim }}
