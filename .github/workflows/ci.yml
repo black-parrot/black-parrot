@@ -15,9 +15,9 @@ name: CI
 # approval for all external contributors").
 #
 # Jobs run on GitHub's newest Ubuntu VM (ubuntu-latest), which only hosts
-# Docker. Steps inside the platform image use `make -C docker run`, the same
-# target maintainers use locally: the workspace is mounted at its own path and
-# the container runs as the runner's uid/gid.
+# Docker. Steps inside the platform image use `make -C docker run`: the
+# workspace is mounted at its own path and the container runs as the runner's
+# uid/gid.
 
 on:
   push:
