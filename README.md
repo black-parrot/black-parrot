@@ -75,15 +75,6 @@ And some lesser tested, maintenance operations
     make tidy;           # unpatches submodules
     make bleach;         # deinitializes submodules
 
-To build and simulate without building the tools and SDK yourself, download their prebuilt releases
-and work in the black-parrot-tools image they're built for (as CI does):
-
-    make deps;                                   # latest black-parrot-tools and black-parrot-sdk releases into work/deps
-    make -C docker shell;                        # a shell in the image (see docker/Makefile)
-    export BP_TOOLS_INSTALL_DIR=$PWD/work/deps/tools BP_SDK_INSTALL_DIR=$PWD/work/deps/sdk BP_RISCV_DIR=$PWD/work/deps/riscv
-    make checkout libs_lite;
-    make sim.riscv-tests COSIM=spike;            # what CI runs (COSIM=dromajo|spike|none, CFG=...)
-
 Once you have a BlackParrot environment set up, you can follow the RTL evaluation guide here to
 test the core RTL: [Evaluation Guide](docs/eval_guide.md)
 
