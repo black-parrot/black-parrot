@@ -1,13 +1,9 @@
-## Runs the CI images locally. BlackParrot builds and simulates in the
-## black-parrot-tools images (the tools' runtime dependencies are BlackParrot's
-## build dependencies), so this repo has no Dockerfiles of its own. The repo is
-## mounted at its own path and the container runs as you, so files it writes
-## are yours and absolute paths match inside and outside the container.
-##
-##   make -C docker shell                       # interactive shell
-##   make -C docker run CMD="make libs_lite"    # one command
-##   make -C docker shell PLATFORM=rhel10
-##   make -C docker pull                        # update the image
+## Runs commands in the black-parrot-tools images, as CI does (ci.yml).
+## BlackParrot builds and simulates in those images (the tools' runtime
+## dependencies are BlackParrot's build dependencies), so this repo has no
+## Dockerfiles of its own. The repo is mounted at its own path and the
+## container runs as the calling user, so files it writes keep that owner and
+## absolute paths match inside and outside the container.
 
 TOP := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/..)
 
