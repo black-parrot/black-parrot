@@ -1,4 +1,4 @@
-## CI targets, included by the top-level Makefile (run them from the repo root):
+## CI targets, included by the top-level Makefile:
 ## deps downloads the prebuilt tools and SDK CI builds against, and
 ## sim.<list> builds a configuration and runs the programs in ci/<list>.list on
 ## it, checked by cosimulation.

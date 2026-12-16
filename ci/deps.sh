@@ -31,10 +31,3 @@ fetch() { # <repo> <tag> <asset> <dest dir>
 fetch black-parrot/black-parrot-tools "${TOOLS_TAG:-}" "tools-$platform.tar.gz" "$dir/tools"
 fetch black-parrot-sdk/black-parrot-sdk "${SDK_TAG:-}" "tools-$platform.tar.gz" "$dir/sdk"
 fetch black-parrot-sdk/black-parrot-sdk "${SDK_TAG:-}" riscv.tar.gz "$dir/riscv"
-
-cat <<EOF
-Use them with:
-  export BP_TOOLS_INSTALL_DIR=$dir/tools
-  export BP_SDK_INSTALL_DIR=$dir/sdk
-  export BP_RISCV_DIR=$dir/riscv
-EOF

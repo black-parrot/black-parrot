@@ -134,8 +134,6 @@ Each one runs with the normal simulation flow, for example:
 make -C bp_top/verilator build.verilator sim.verilator CFG=<cfg> SUITE=bp-tests PROG=coherent_accelerator_vdp
 ```
 
-and `make sim.nocosim CFG=<cfg> COSIM=none` runs the whole list (see `ci/ci.mk`).
-
 ## Development Workflow Suggestions
 
 When bringing up or extending an accelerator, a practical workflow is:

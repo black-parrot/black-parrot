@@ -5,10 +5,8 @@
 #   ci/sim.sh <tool> <cfg> <cosim> <list> [jobs]
 #
 # <cosim> is dromajo or spike (cosimulation: every committed instruction is
-# checked against that model) or none. The simulator for <tool>, <cfg> and
-# <cosim> must be built first:
-#   make -C bp_top/<tool> build.<tool> CFG=<cfg> TAG=<cosim> DROMAJO_COSIM=1   (or SPIKE_COSIM=1)
-# `make sim.<list>` (ci/ci.mk) builds it and runs this script.
+# checked against that model) or none. `make sim.<list>` (ci/ci.mk) builds the
+# simulator for <tool>, <cfg> and <cosim> and then runs this script.
 #
 # Each list line is "<suite>/<program>", the program
 # $BP_RISCV_DIR/<suite>/<program>.riscv. Programs run <jobs> at a time
