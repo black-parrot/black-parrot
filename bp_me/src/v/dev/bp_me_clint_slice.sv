@@ -55,6 +55,7 @@ module bp_me_clint_slice
   localparam reg_els_lp = 6;
 
   logic [dev_addr_width_gp-1:0] addr_lo;
+  logic [1:0] size_lo;
   logic [dword_width_gp-1:0] data_lo;
   logic [reg_els_lp-1:0][dword_width_gp-1:0] data_li;
   logic debug_w_v_li;
@@ -73,7 +74,7 @@ module bp_me_clint_slice
      ,.r_v_o()
      ,.w_v_o({debug_w_v_li, plic_w_v_li, mtime_w_v_li, mtimesel_w_v_li, mtimecmp_w_v_li, mipi_w_v_li})
      ,.addr_o(addr_lo)
-     ,.size_o()
+     ,.size_o(size_lo)
      ,.data_o(data_lo)
      ,.data_i(data_li)
      );
@@ -135,8 +136,32 @@ module bp_me_clint_slice
      ,.binary_o(mtime_r)
      );
 
+  // mtimecmp is a single 64-bit register, but RV64 also supports naturally
+  //   aligned 32-bit accesses to each half. Sub-dword writes only update the
+  //   addressed bytes, and sub-dword reads return the addressed bytes. Write
+  //   data arrives replicated across the bus, so byte i of data_lo is the
+  //   value for byte i of the register.
+  wire [2:0] mtimecmp_byte_offset_li = addr_lo[2:0];
+  logic [(dword_width_gp/8)-1:0] mtimecmp_byte_mask_li;
+  always_comb
+    case (size_lo)
+      2'b00  : mtimecmp_byte_mask_li = 8'b0000_0001 << mtimecmp_byte_offset_li;
+      2'b01  : mtimecmp_byte_mask_li = 8'b0000_0011 << mtimecmp_byte_offset_li;
+      2'b10  : mtimecmp_byte_mask_li = 8'b0000_1111 << mtimecmp_byte_offset_li;
+      default: mtimecmp_byte_mask_li = 8'b1111_1111;
+    endcase
+
+  logic [dword_width_gp-1:0] mtimecmp_bit_mask_li;
+  bsg_expand_bitmask
+   #(.in_width_p(dword_width_gp/8), .expand_p(8))
+   mtimecmp_mask_expand
+    (.i(mtimecmp_byte_mask_li)
+     ,.o(mtimecmp_bit_mask_li)
+     );
+
   logic [dword_width_gp-1:0] mtimecmp_r;
-  wire [dword_width_gp-1:0] mtimecmp_n = data_lo;
+  wire [dword_width_gp-1:0] mtimecmp_n =
+    (mtimecmp_r & ~mtimecmp_bit_mask_li) | (data_lo & mtimecmp_bit_mask_li);
   bsg_dff_reset_en
    #(.width_p(dword_width_gp))
    mtimecmp_reg
@@ -205,7 +230,9 @@ module bp_me_clint_slice
   assign debug_irq_o = debug_r;
 
   assign data_li[0] = mipi_r;
-  assign data_li[1] = mtimecmp_r;
+  // Shift the addressed bytes down to the LSBs, where the register
+  //   interface expects sub-dword read data
+  assign data_li[1] = mtimecmp_r >> {mtimecmp_byte_offset_li, 3'b000};
   assign data_li[2] = mtimesel_r;
   assign data_li[3] = mtime_r;
   assign data_li[4] = plic_lo;
