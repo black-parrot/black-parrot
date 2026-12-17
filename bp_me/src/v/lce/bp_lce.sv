@@ -291,7 +291,10 @@ module bp_lce
     (data_mem_pkt_v_o & ~data_mem_pkt_yumi_i)
     | (tag_mem_pkt_v_o & ~tag_mem_pkt_yumi_i)
     | (stat_mem_pkt_v_o & ~stat_mem_pkt_yumi_i);
+  wire timeout = (timeout_cnt_r == timeout_max_limit_p);
 
+  wire timeout_cnt_clear = ~coherence_blocked;
+  wire timeout_cnt_up = coherence_blocked & ~timeout;
   bsg_counter_clear_up
    #(.max_val_p(timeout_max_limit_p)
      ,.init_val_p(0)
@@ -300,11 +303,10 @@ module bp_lce
    timeout_counter
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
-     ,.clear_i(~coherence_blocked)
-     ,.up_i(coherence_blocked)
+     ,.clear_i(timeout_cnt_clear)
+     ,.up_i(timeout_cnt_up)
      ,.count_o(timeout_cnt_r)
      );
-  wire timeout = (timeout_cnt_r == timeout_max_limit_p);
 
   // LCE is ready to accept new cache requests if:
   // - LCE Request module is ready to accept a request (does not account for a free credit)
