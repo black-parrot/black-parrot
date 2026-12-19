@@ -52,19 +52,53 @@ class loadmem_memif_t : public memif_t {
         size_t start;
 };
 
-// BlackParrot's mtvec and stvec only have direct mode: MODE always reads 0
+// BlackParrot's address CSRs are sized by W, max(vaddr_width, paddr_width): 40
+// by default
+static const int bp_addr_w = 40;
+
+// v sign-extended from bit (bits - 1)
+static reg_t bp_sext(reg_t v, int bits) {
+    return (reg_t)((int64_t)(v << (64 - bits)) >> (64 - bits));
+}
+
+// BlackParrot's mtvec and stvec only have direct mode (MODE always reads 0),
+// and keep bits W-1:2 of the base, sign-extended
 class direct_tvec_csr_t : public tvec_csr_t {
     public:
         using tvec_csr_t::tvec_csr_t;
     protected:
         bool unlogged_write(const reg_t val) noexcept override {
-            return tvec_csr_t::unlogged_write(val & ~(reg_t)3);
+            return tvec_csr_t::unlogged_write(bp_sext(val, bp_addr_w) & ~(reg_t)3);
+        }
+};
+
+// BlackParrot's xepc, xtval and dpc keep bits W:0 of an address, sign-extended:
+// every valid Sv39 and physical address fits. A value that doesn't fit is
+// stored as an invalid address instead: bits 63:39 set, bit 38 clear, bits
+// 37:0 kept.
+static reg_t bp_invalid_addr(reg_t v) {
+    return 0xffffff8000000000ULL | (v & 0x3fffffffffULL);
+}
+// v if it is a sign extension of bit (bits - 1), else bp_invalid_addr(v)
+static reg_t bp_fit_addr(reg_t v, int bits) {
+    int64_t hi = (int64_t)v >> (bits - 1);
+    return (hi == 0 || hi == -1) ? v : bp_invalid_addr(v);
+}
+
+template <class csr_base_t>
+class bp_addr_csr_t : public csr_base_t {
+    public:
+        using csr_base_t::csr_base_t;
+    protected:
+        bool unlogged_write(const reg_t val) noexcept override {
+            return csr_base_t::unlogged_write(bp_fit_addr(val, bp_addr_w + 1));
         }
 };
 
 // Sets Spike up as BlackParrot's default configuration: Sv39, its PMP
-// entries, a read-only misa and direct-mode trap vectors. Without a device
-// tree (sim_t's dtb_enabled), Spike configures none of the MMU or PMP itself.
+// entries, a read-only misa, and the addresses the trap vectors, xepc, xtval
+// and dpc keep. Without a device tree (sim_t's dtb_enabled), Spike configures
+// none of the MMU or PMP itself.
 static void match_blackparrot(processor_t *p, int pmps) {
     p->set_pmp_num(pmps);
     p->set_max_vaddr_bits(39);
@@ -80,6 +114,19 @@ static void match_blackparrot(processor_t *p, int pmps) {
     s->nonvirtual_stvec = std::make_shared<direct_tvec_csr_t>(p, CSR_STVEC);
     s->stvec = std::make_shared<virtualized_csr_t>(p, s->nonvirtual_stvec, s->vstvec);
     s->csrmap[CSR_STVEC] = s->stvec;
+
+    s->mepc = std::make_shared<bp_addr_csr_t<epc_csr_t>>(p, CSR_MEPC);
+    s->csrmap[CSR_MEPC] = s->mepc;
+    s->mtval = std::make_shared<bp_addr_csr_t<basic_csr_t>>(p, CSR_MTVAL, 0);
+    s->csrmap[CSR_MTVAL] = s->mtval;
+    s->nonvirtual_sepc = std::make_shared<bp_addr_csr_t<epc_csr_t>>(p, CSR_SEPC);
+    s->sepc = std::make_shared<virtualized_csr_t>(p, s->nonvirtual_sepc, s->vsepc);
+    s->csrmap[CSR_SEPC] = s->sepc;
+    s->nonvirtual_stval = std::make_shared<bp_addr_csr_t<basic_csr_t>>(p, CSR_STVAL, 0);
+    s->stval = std::make_shared<virtualized_csr_t>(p, s->nonvirtual_stval, s->vstval);
+    s->csrmap[CSR_STVAL] = s->stval;
+    s->dpc = std::make_shared<bp_addr_csr_t<dpc_csr_t>>(p, CSR_DPC);
+    s->csrmap[CSR_DPC] = s->dpc;
 
     // No Sdtrig: the trigger CSRs don't exist (Spike keeps tselect even with
     // no triggers)
