@@ -23,5 +23,12 @@
   `define bp_addr_align(addr_mp, num_bytes_mp) \
     ((addr_mp >> $clog2(num_bytes_mp)) << $clog2(num_bytes_mp))
 
+  // An address that is invalid both as a physical address and as an Sv39
+  //   virtual address: bits 63:vaddr_width set, bit vaddr_width-1 clear and the
+  //   low bits kept. The privileged spec lets xepc and xtval hold it in place of
+  //   any other invalid address
+  `define bp_invalid_addr(addr_mp, vaddr_width_mp) \
+    {{(64-vaddr_width_mp){1'b1}}, 1'b0, addr_mp[0+:vaddr_width_mp-1]}
+
 `endif
 

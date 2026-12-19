@@ -441,7 +441,7 @@ module bp_be_csr
     : (exception_ecode_li inside {0, 3})
       ? `BSG_SIGN_EXTEND(apc_r, dword_width_gp)
       : (exception_ecode_li inside {1, 4, 5, 6, 7, 12, 13, 15})
-        ? `BSG_SIGN_EXTEND(retire_pkt_cast_i.vaddr, dword_width_gp)
+        ? retire_pkt_cast_i.vaddr
         : '0;
 
   // Special case: legalize SATP. RISC-V defines that writing to an
