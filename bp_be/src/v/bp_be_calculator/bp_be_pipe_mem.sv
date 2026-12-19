@@ -130,7 +130,7 @@ module bp_be_pipe_mem
      );
 
   // D-TLB connections
-  wire dtlb_r_store  = is_req & (decode.dcache_w_v | decode.dcache_cbo_v);
+  wire dtlb_r_store  = is_req & decode.dcache_w_v;
   wire dtlb_r_load   = is_req & decode.dcache_r_v;
   wire dtlb_r_cbo    = is_req & decode.dcache_cbo_v;
   wire dtlb_r_ptw    = is_req & decode.dcache_mmu_v;

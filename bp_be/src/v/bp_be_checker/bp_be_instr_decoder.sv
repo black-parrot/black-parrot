@@ -445,10 +445,14 @@ module bp_be_instr_decoder
                   decode_cast_o.dcache_w_v       = 1'b1;
                   decode_cast_o.fu_op            = e_dcache_op_bzero;
                 end
+              // Cache-block management ops are both a load and a store to the MMU:
+              //   permitted whenever a load is, reported as a store (see bp_mmu)
               `RV64_CBO_CLEAN:
                 begin
                   decode_cast_o.pipe_mem_early_v = 1'b1;
                   decode_cast_o.dcache_cbo_v     = 1'b1;
+                  decode_cast_o.dcache_r_v       = 1'b1;
+                  decode_cast_o.dcache_w_v       = 1'b1;
                   decode_cast_o.fu_op            = e_dcache_op_bclean;
                   // TODO: Implement for ucode
                   illegal_instr_o = (cce_type_p == e_cce_ucode);
@@ -457,6 +461,8 @@ module bp_be_instr_decoder
                 begin
                   decode_cast_o.pipe_mem_early_v = 1'b1;
                   decode_cast_o.dcache_cbo_v     = 1'b1;
+                  decode_cast_o.dcache_r_v       = 1'b1;
+                  decode_cast_o.dcache_w_v       = 1'b1;
                   decode_cast_o.fu_op            = e_dcache_op_binval;
                   // TODO: Implement for ucode
                   illegal_instr_o = (cce_type_p == e_cce_ucode);
@@ -465,6 +471,8 @@ module bp_be_instr_decoder
                 begin
                   decode_cast_o.pipe_mem_early_v = 1'b1;
                   decode_cast_o.dcache_cbo_v     = 1'b1;
+                  decode_cast_o.dcache_r_v       = 1'b1;
+                  decode_cast_o.dcache_w_v       = 1'b1;
                   decode_cast_o.fu_op            = e_dcache_op_bflush;
                   // TODO: Implement for ucode
                   illegal_instr_o = (cce_type_p == e_cce_ucode);
