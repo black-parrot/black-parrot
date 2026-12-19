@@ -188,9 +188,10 @@ module bp_fe_icache
                        ,inval_op: icache_pkt_cast_i.op inside {e_icache_inval}
                        };
 
-  // Accept requests when we're in ready state and there's no blocked request in TL
+  // Accept requests when we're in ready state, there's no blocked request in TL
+  //   and the cache engine isn't holding the lock
   // Also accept request when 'forced'
-  assign yumi_o = v_i & tl_we;
+  assign yumi_o = v_i & tl_we & (~cache_req_lock_i | force_i);
 
   ///////////////////////////
   // Tag Mem Storage
