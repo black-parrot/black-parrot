@@ -372,12 +372,13 @@ module bp_be_csr
 
   wire ret_v = |{retire_pkt_cast_i.special.dret, retire_pkt_cast_i.special.mret, retire_pkt_cast_i.special.sret};
 
-  wire [vaddr_width_p-1:0] ret_pc =
+  wire [dword_width_gp-1:0] ret_addr =
     retire_pkt_cast_i.special.sret
     ? sepc_lo
     : retire_pkt_cast_i.special.mret
       ? mepc_lo
       : dpc_lo;
+  wire [vaddr_width_p-1:0] ret_pc = `bp_addr_to_pc(ret_addr, vaddr_width_p);
   wire [vaddr_width_p-1:0] tvec_pc =
     is_debug_mode ? debug_exception_pc
     : (priv_mode_n == `PRIV_MODE_S)
@@ -394,6 +395,8 @@ module bp_be_csr
         : apc_r;
 
   assign apc_n = (reset_i | enter_debug | cfg_bus_cast_i.freeze) ? debug_halt_pc : core_npc;
+  wire [dword_width_gp-1:0] apc_addr = `bp_pc_to_addr(apc_r, vaddr_width_p);
+  wire [dword_width_gp-1:0] core_naddr = `bp_pc_to_addr(core_npc, vaddr_width_p);
 
   bsg_dff_reset
    #(.width_p(2), .reset_val_p({`PRIV_MODE_M}))
@@ -439,7 +442,7 @@ module bp_be_csr
   wire [dword_width_gp-1:0] tval_li = (exception_ecode_li inside {2})
     ? retire_pkt_cast_i.instr
     : (exception_ecode_li inside {0, 3})
-      ? `BSG_SIGN_EXTEND(apc_r, dword_width_gp)
+      ? apc_addr
       : (exception_ecode_li inside {1, 4, 5, 6, 7, 12, 13, 15})
         ? retire_pkt_cast_i.vaddr
         : '0;
@@ -697,7 +700,7 @@ module bp_be_csr
               mstatus_li.mpie      = mstatus_lo.mie;
               mstatus_li.mie       = 1'b0;
 
-              mepc_li              = `BSG_SIGN_EXTEND(apc_r, dword_width_gp);
+              mepc_li              = apc_addr;
               mtval_li             = '0;
               mcause_li._interrupt = 1'b1;
               mcause_li.ecode      = m_interrupt_icode_li;
@@ -712,7 +715,7 @@ module bp_be_csr
               mstatus_li.spie      = mstatus_lo.sie;
               mstatus_li.sie       = 1'b0;
 
-              sepc_li              = `BSG_SIGN_EXTEND(apc_r, dword_width_gp);
+              sepc_li              = apc_addr;
               stval_li             = '0;
               scause_li._interrupt = 1'b1;
               scause_li.ecode      = s_interrupt_icode_li;
@@ -735,7 +738,7 @@ module bp_be_csr
               mstatus_li.spie      = mstatus_lo.sie;
               mstatus_li.sie       = 1'b0;
 
-              sepc_li              = `BSG_SIGN_EXTEND(apc_r, dword_width_gp);
+              sepc_li              = apc_addr;
               stval_li             = tval_li;
 
               scause_li._interrupt = 1'b0;
@@ -751,7 +754,7 @@ module bp_be_csr
               mstatus_li.mpie      = mstatus_lo.mie;
               mstatus_li.mie       = 1'b0;
 
-              mepc_li              = `BSG_SIGN_EXTEND(apc_r, dword_width_gp);
+              mepc_li              = apc_addr;
               mtval_li             = tval_li;
 
               mcause_li._interrupt = 1'b0;
@@ -769,14 +772,14 @@ module bp_be_csr
       else if (retire_pkt_cast_i.exception._interrupt & d_interrupt_icode_v_li & dgie)
         begin
           enter_debug    = 1'b1;
-          dpc_li         = `BSG_SIGN_EXTEND(apc_r, dword_width_gp);
+          dpc_li         = apc_addr;
           dcsr_li.cause  = 3; // Debugger
           dcsr_li.prv    = priv_mode_r;
         end
       else if (retire_pkt_cast_i.special.dbreak)
         begin
           enter_debug    = 1'b1;
-          dpc_li         = `BSG_SIGN_EXTEND(apc_r, dword_width_gp);
+          dpc_li         = apc_addr;
           dcsr_li.cause  = 1; // Ebreak
           dcsr_li.prv    = priv_mode_r;
         end
@@ -784,7 +787,7 @@ module bp_be_csr
       else if (retire_pkt_cast_i.queue_v & dcsr_lo.step)
         begin
           enter_debug    = 1'b1;
-          dpc_li         = `BSG_SIGN_EXTEND(core_npc, dword_width_gp);
+          dpc_li         = core_naddr;
           dcsr_li.cause  = 4;
           dcsr_li.prv    = priv_mode_r;
         end

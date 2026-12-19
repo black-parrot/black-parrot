@@ -174,7 +174,7 @@ module bp_fe_top
      );
 
   logic itlb_r_v_li;
-  wire [dword_width_gp-1:0] r_eaddr_li = `BSG_SIGN_EXTEND(next_pc_lo, dword_width_gp);
+  wire [dword_width_gp-1:0] r_eaddr_li = `bp_pc_to_addr(next_pc_lo, vaddr_width_p);
   wire [1:0] r_size_li = 2'b10;
 
   logic itlb_w_v_li, itlb_fence_v_li;

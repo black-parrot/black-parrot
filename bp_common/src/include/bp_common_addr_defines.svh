@@ -30,5 +30,18 @@
   `define bp_invalid_addr(addr_mp, vaddr_width_mp) \
     {{(64-vaddr_width_mp){1'b1}}, 1'b0, addr_mp[0+:vaddr_width_mp-1]}
 
+  // PCs are vaddr_width bits, sign-extended to 64. Bit 0 of a PC is always 0
+  //   (instructions are 2-byte aligned), so it marks a PC whose address doesn't
+  //   fit: a jump, return or sequential target whose bits 63:vaddr_width-1 are
+  //   not all equal. The FE faults on a marked PC, and it reads back as
+  //   bp_invalid_addr of the target
+  `define bp_addr_to_pc(addr_mp, vaddr_width_mp) \
+    {addr_mp[vaddr_width_mp-1:1], (~&addr_mp[63:vaddr_width_mp-1] & |addr_mp[63:vaddr_width_mp-1])}
+
+  `define bp_pc_to_addr(pc_mp, vaddr_width_mp) \
+    (pc_mp[0] \
+     ? {{(64-vaddr_width_mp){1'b1}}, 1'b0, pc_mp[vaddr_width_mp-2:1], 1'b0} \
+     : `BSG_SIGN_EXTEND(pc_mp, 64))
+
 `endif
 
