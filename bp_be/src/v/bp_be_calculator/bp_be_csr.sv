@@ -328,7 +328,7 @@ module bp_be_csr
 
   wire [`BSG_SAFE_CLOG2(num_pmp_p)-1:0] pmpaddr_sel_li = csr_addr_li - `CSR_ADDR_PMPCFG0;
 
-  logic enter_debug, exit_debug;
+  logic enter_debug, exit_debug, step_debug;
   bsg_dff_reset_set_clear
    #(.width_p(1))
    debug_mode_reg
@@ -636,6 +636,7 @@ module bp_be_csr
 
       enter_debug = '0;
       exit_debug  = '0;
+      step_debug  = '0;
       exception_v_lo    = '0;
       interrupt_v_lo    = '0;
 
@@ -786,7 +787,7 @@ module bp_be_csr
           enter_debug    = 1'b1;
           dpc_li         = `BSG_SIGN_EXTEND(core_npc, dword_width_gp);
           dcsr_li.cause  = 4;
-          dcsr_li.prv    = priv_mode_r;
+          step_debug     = 1'b1;
         end
 
       // Only exit debug mode through dret
@@ -815,6 +816,11 @@ module bp_be_csr
           mstatus_li.sie   = mstatus_lo.spie;
           mstatus_li.mprv  = (priv_mode_n < `PRIV_MODE_M) ? '0 : mstatus_li.mprv;
         end
+
+      // On a single step, dcsr.prv is the mode the hart resumes in,
+      // i.e. after any mret/sret has updated priv_mode_n
+      if (step_debug)
+        dcsr_li.prv = priv_mode_n;
 
       // Accumulate interrupts
       mip_li.mtip = timer_irq_i;
