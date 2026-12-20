@@ -50,7 +50,9 @@ module bp_be_csr
   `declare_bp_cfg_bus_s(vaddr_width_p, hio_width_p, core_id_width_p, cce_id_width_p, lce_id_width_p, did_width_p);
   `declare_bp_be_if(vaddr_width_p, paddr_width_p, asid_width_p, branch_metadata_fwd_width_p, fetch_ptr_p, issue_ptr_p);
 
-  `declare_csr_structs(vaddr_width_p, paddr_width_p);
+  // xepc, xtval and dpc keep this many address bits (see bp_csr_addr)
+  localparam bp_csr_addr_width_lp = `BSG_MAX(vaddr_width_p, paddr_width_p)+1;
+  `declare_csr_structs(vaddr_width_p, paddr_width_p, bp_csr_addr_width_lp);
   `bp_cast_i(bp_cfg_bus_s, cfg_bus);
   `bp_cast_i(bp_be_retire_pkt_s, retire_pkt);
   `bp_cast_o(bp_be_commit_pkt_s, commit_pkt);
