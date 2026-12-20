@@ -30,6 +30,9 @@ module bp_be_pipe_sys
 
    , input [reservation_width_lp-1:0]        reservation_i
    , input                                   flush_i
+   // rs1+imm of an ispec instruction, from the operands it caught up
+   , input                                   catchup_v_i
+   , input [dword_width_gp-1:0]              catchup_vaddr_i
 
    , input                                   retire_v_i
    , input                                   retire_queue_v_i
@@ -128,7 +131,7 @@ module bp_be_pipe_sys
       retire_npc_r <= reservation.pc;
 
       retire_nvaddr_r <= rs1+imm;
-      retire_vaddr_r  <= retire_nvaddr_r;
+      retire_vaddr_r  <= catchup_v_i ? catchup_vaddr_i : retire_nvaddr_r;
 
       retire_ndata_r <= rs2;
       retire_data_r  <= retire_ndata_r;
