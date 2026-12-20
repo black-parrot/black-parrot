@@ -119,10 +119,10 @@ module bp_me_wormhole_to_stream
 
   assign pr_hdr_cast_o = wh_hdr_lo[wh_pr_hdr_offset_p+:pr_hdr_width_p];
   assign pr_data_o = link_data_i;
-  assign pr_v_o = is_hdr ? (pr_hdr_v_lo & ~pr_has_data_lo) : link_v_i;
+  assign pr_v_o = pr_hdr_v_lo & (~pr_has_data_lo | link_v_i);
   assign pr_hdr_yumi_li = pr_ready_and_i & pr_v_o & (~pr_has_data_lo | pr_last_data_lo);
 
-  assign link_ready_and_o = is_hdr ? sipo_ready_and_lo : pr_ready_and_i;
+  assign link_ready_and_o = is_hdr ? sipo_ready_and_lo : (pr_ready_and_i & pr_hdr_v_lo & pr_has_data_lo);
 
   // Identifies which flits are header vs data flits
   bp_me_wormhole_stream_control
