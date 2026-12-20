@@ -65,7 +65,7 @@ module bp_me_clint_slice
      ,.reg_data_width_p(dword_width_gp)
      ,.reg_addr_width_p(dev_addr_width_gp)
      ,.els_p(reg_els_lp)
-     ,.base_addr_p({debug_reg_match_addr_gp, plic_reg_match_addr_gp, mtime_reg_addr_gp, mtimesel_reg_match_addr_gp, mtimecmp_reg_match_addr_gp, mipi_reg_match_addr_gp})
+     ,.base_addr_p({debug_reg_match_addr_gp, plic_reg_match_addr_gp, mtime_reg_match_addr_gp, mtimesel_reg_match_addr_gp, mtimecmp_reg_match_addr_gp, mipi_reg_match_addr_gp})
      )
    clints_register
     (.*
@@ -207,7 +207,7 @@ module bp_me_clint_slice
   assign data_li[0] = mipi_r;
   assign data_li[1] = mtimecmp_r;
   assign data_li[2] = mtimesel_r;
-  assign data_li[3] = mtime_r;
+  assign data_li[3] = mtime_r >> {addr_lo[2:0], 3'b000};
   assign data_li[4] = plic_lo;
   assign data_li[5] = debug_r;
 
