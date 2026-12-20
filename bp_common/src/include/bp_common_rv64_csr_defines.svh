@@ -221,8 +221,8 @@
   }  rv64_sepc_s;                                                                          \
   typedef struct packed                                                                    \
   {                                                                                        \
-    logic [(`BSG_MAX(vaddr_width_mp, paddr_width_mp))-2:0] word_addr;                      \
-    logic [0:0]                                            align;                          \
+    logic [61:0] word_addr;                                                                \
+    logic [0:0]  align;                                                                    \
   }  bp_sepc_s;                                                                            \
                                                                                            \
   typedef struct packed                                                                    \
@@ -238,7 +238,7 @@
   }  bp_scause_s;                                                                          \
                                                                                            \
   typedef logic [63:0] rv64_stval_s;                                                       \
-  typedef logic [`BSG_MAX(vaddr_width_mp, paddr_width_mp)-1:0] bp_stval_s;                 \
+  typedef logic [63:0] bp_stval_s;                                                         \
                                                                                            \
   typedef struct packed                                                                    \
   {                                                                                        \
@@ -514,7 +514,7 @@
   }  bp_mip_s;                                                                             \
                                                                                            \
   typedef logic [63:0] rv64_mtval_s;                                                       \
-  typedef logic [`BSG_MAX(vaddr_width_mp, paddr_width_mp)-1:0] bp_mtval_s;                 \
+  typedef logic [63:0] bp_mtval_s;                                                         \
                                                                                            \
   typedef struct packed                                                                    \
   {                                                                                        \
@@ -524,8 +524,8 @@
   }  rv64_mepc_s;                                                                          \
   typedef struct packed                                                                    \
   {                                                                                        \
-    logic [`BSG_MAX(vaddr_width_mp, paddr_width_mp)-2:0] word_addr;                        \
-    logic [0:0]                                          align;                            \
+    logic [61:0] word_addr;                                                                \
+    logic [0:0]  align;                                                                    \
   }  bp_mepc_s;                                                                            \
                                                                                            \
   typedef struct packed {                                                                  \
@@ -728,7 +728,7 @@
   }  bp_dcsr_s;                                                                            \
                                                                                            \
   typedef logic [63:0] rv64_dpc_s;                                                         \
-  typedef logic [`BSG_MAX(vaddr_width_mp, paddr_width_mp)-1:0] bp_dpc_s;                   \
+  typedef logic [63:0] bp_dpc_s;                                                           \
                                                                                            \
   typedef logic [63:0] rv64_dscratch0_s;                                                   \
   typedef logic [63:0] bp_dscratch0_s;                                                     \
@@ -787,10 +787,10 @@
       }
 
   `define compress_stval_s(data_cast_mp, vaddr_width_mp, paddr_width_mp) \
-    bp_stval_s'(data_cast_mp[0+:`BSG_MAX(vaddr_width_mp, paddr_width_mp)])
+    data_cast_mp[0+:64]
 
   `define decompress_stval_s(data_comp_mp) \
-    `BSG_SIGN_EXTEND(data_comp_mp, 64)
+    64'(data_comp_mp)
 
   `define bp_satp_width ($bits(bp_satp_s))
 
@@ -945,10 +945,10 @@
       }
 
   `define compress_mtval_s(data_cast_mp, vaddr_width_mp, paddr_width_mp) \
-    bp_mtval_s'(data_cast_mp[0+:`BSG_MAX(vaddr_width_mp, paddr_width_mp)])
+    data_cast_mp[0+:64]
 
   `define decompress_mtval_s(data_comp_mp) \
-    `BSG_SIGN_EXTEND(data_comp_mp, 64)
+    64'(data_comp_mp)
 
   `define compress_mepc_s(data_cast_mp, vaddr_width_mp, paddr_width_mp) \
     '{word_addr: `BSG_SIGN_EXTEND(data_cast_mp.word_addr, 62) \
@@ -1060,10 +1060,10 @@
       }
 
   `define compress_dpc_s(data_cast_mp, vaddr_width_mp, paddr_width_mp) \
-    bp_dpc_s'(data_cast_mp[0+:`BSG_MAX(vaddr_width_mp, paddr_width_mp)])
+    data_cast_mp[0+:64]
 
   `define decompress_dpc_s(data_comp_mp) \
-    `BSG_SIGN_EXTEND(data_comp_mp, 64)
+    64'(data_comp_mp)
 
   `define compress_dscratch0_s(data_cast_mp, vaddr_width_mp, paddr_width_mp) \
     data_cast_mp[0+:64]
