@@ -118,9 +118,20 @@ module bp_be_scheduler
   wire resume_v    = ~writeback_v & ~ptw_busy_lo &  resume_i;
   wire interrupt_v = ~writeback_v & ~ptw_busy_lo & ~resume_i & irq_pending_i;
 
+  // A 32-bit instruction in the last halfword of the PC range has its second
+  //   half where no PC reaches, so the FE fetched that half from the low bits.
+  //   Whatever comes for it (the instruction, or a miss or fault the FE reports
+  //   with count 1) is a fetch fault on that half: a page fault with
+  //   translation, as the address is not canonical, and an access fault without
+  wire fe_straddle_li = (issue_pkt_cast_o.pc == {1'b0, {(vaddr_width_p-2){1'b1}}, 1'b0})
+    & (issue_pkt_cast_o.fetch ? (issue_pkt_cast_o.size == 2'd2)
+       : issue_pkt_cast_o.illegal_instr ? (issue_pkt_cast_o.instr[1:0] == 2'b11)
+       : (issue_pkt_cast_o.count == 1'b1));
+  wire fe_straddle_page_li = (trans_info_cast_i.priv_mode != `PRIV_MODE_M) & trans_info_cast_i.satp_mode;
+
   wire be_exc_not_instr_li =  ptw_v_lo | writeback_v | resume_v | interrupt_v;
-  wire fe_exc_not_instr_li = ~be_exc_not_instr_li & issue_pkt_cast_o.v & !issue_pkt_cast_o.fetch;
-  wire fe_instr_not_exc_li = ~be_exc_not_instr_li & issue_pkt_cast_o.v &  issue_pkt_cast_o.fetch;
+  wire fe_exc_not_instr_li = ~be_exc_not_instr_li & issue_pkt_cast_o.v & (!issue_pkt_cast_o.fetch | fe_straddle_li);
+  wire fe_instr_not_exc_li = ~be_exc_not_instr_li & issue_pkt_cast_o.v &  issue_pkt_cast_o.fetch & ~fe_straddle_li;
 
   localparam entry_cinstr_gp = 2**fetch_sel_p;
   localparam op_ptr_width_lp = `BSG_WIDTH(entry_cinstr_gp);
@@ -200,7 +211,7 @@ module bp_be_scheduler
   bp_be_decode_s fe_exc_decode_li;
   rv64_instr_fmatype_s fe_exc_instr_li;
   wire [vaddr_width_p-1:0] fe_exc_pc_li = issue_pkt_cast_o.pc;
-  wire [dword_width_gp-1:0] fe_exc_vaddr_li = `BSG_SIGN_EXTEND(fe_exc_pc_li, dword_width_gp) + (issue_pkt_cast_o.count << 1'b1);
+  wire [dword_width_gp-1:0] fe_exc_vaddr_li = `BSG_SIGN_EXTEND(fe_exc_pc_li, dword_width_gp) + (fe_straddle_li ? 2'd2 : (issue_pkt_cast_o.count << 1'b1));
   wire [dpath_width_gp-1:0] fe_exc_data_li = '0;
   wire [dpath_width_gp-1:0] fe_exc_imm_li = '0;
   assign fe_exc_decode_li = '0;
@@ -268,6 +279,9 @@ module bp_be_scheduler
       dispatch_pkt_cast_o.special.sfence_vma      |= fe_instr_not_exc_li & issue_pkt_cast_o.sfence_vma;
       dispatch_pkt_cast_o.special.fencei          |= fe_instr_not_exc_li & issue_pkt_cast_o.fencei;
       dispatch_pkt_cast_o.special.csrw            |= fe_instr_not_exc_li & issue_pkt_cast_o.csrw;
+
+      if (fe_exc_not_instr_li & fe_straddle_li)
+        dispatch_pkt_cast_o.exception = '{instr_page_fault: fe_straddle_page_li, instr_access_fault: ~fe_straddle_page_li, default: '0};
     end
 
 endmodule
