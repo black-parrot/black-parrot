@@ -2,8 +2,10 @@
 #include "svdpi.h"
 
 #include <riscv/cfg.h>
+#include <riscv/csrs.h>
 #include <riscv/debug_module.h>
 #include <riscv/devices.h>
+#include <riscv/encoding.h>
 #include <riscv/log_file.h>
 #include <riscv/processor.h>
 #include <riscv/simif.h>
@@ -50,6 +52,41 @@ class loadmem_memif_t : public memif_t {
         size_t start;
 };
 
+// BlackParrot's mtvec and stvec only have direct mode: MODE always reads 0
+class direct_tvec_csr_t : public tvec_csr_t {
+    public:
+        using tvec_csr_t::tvec_csr_t;
+    protected:
+        bool unlogged_write(const reg_t val) noexcept override {
+            return tvec_csr_t::unlogged_write(val & ~(reg_t)3);
+        }
+};
+
+// Sets Spike up as BlackParrot's default configuration: Sv39, its PMP
+// entries, a read-only misa and direct-mode trap vectors. Without a device
+// tree (sim_t's dtb_enabled), Spike configures none of the MMU or PMP itself.
+static void match_blackparrot(processor_t *p, int pmps) {
+    p->set_pmp_num(pmps);
+    p->set_max_vaddr_bits(39);
+    p->reset();
+
+    state_t *s = p->get_state();
+    // misa also reports non-standard extensions (X)
+    reg_t misa = s->misa->read() | (1ULL << ('X' - 'A'));
+    s->csrmap[CSR_MISA] = std::make_shared<const_csr_t>(p, CSR_MISA, misa);
+
+    s->mtvec = std::make_shared<direct_tvec_csr_t>(p, CSR_MTVEC);
+    s->csrmap[CSR_MTVEC] = s->mtvec;
+    s->nonvirtual_stvec = std::make_shared<direct_tvec_csr_t>(p, CSR_STVEC);
+    s->stvec = std::make_shared<virtualized_csr_t>(p, s->nonvirtual_stvec, s->vstvec);
+    s->csrmap[CSR_STVEC] = s->stvec;
+
+    // No Sdtrig: the trigger CSRs don't exist (Spike keeps tselect even with
+    // no triggers)
+    for (int csr : {CSR_TSELECT, CSR_TDATA1, CSR_TDATA2, CSR_TDATA3, CSR_TINFO, CSR_TCONTROL, CSR_SCONTEXT})
+        s->csrmap.erase(csr);
+}
+
 extern "C" void* cosim_init(int ncpus, int memsize, int pmps, const char* prog_name) {
     size_t memory_size = memsize;
     size_t base = 0x80000000;
@@ -59,10 +96,13 @@ extern "C" void* cosim_init(int ncpus, int memsize, int pmps, const char* prog_n
         uint8_t *data = (uint8_t*) mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
         mems.push_back(std::make_pair(base, new mem_t(size)));
         cfg.bootargs = nullptr;
-        cfg.isa = "rv64imafdcZifencei_Zicsr_Zba_Zbb_Zbc_Zbs";
+        // The extensions of BlackParrot's default configuration
+        cfg.isa = "rv64imafdc_zicsr_zifencei_zicntr_zihpm_zba_zbb_zbs_zicbom_zicboz";
         cfg.priv = "msu";
         cfg.start_pc = base;
         cfg.pmpregions = pmps;
+        // No debug triggers: tselect and tdata* are illegal
+        cfg.trigger_count = 0;
 
         args.push_back(prog_name);
 
@@ -93,12 +133,24 @@ extern "C" void* cosim_init(int ncpus, int memsize, int pmps, const char* prog_n
         std::shared_ptr<mem_t> host = std::make_shared<mem_t>(1 << 20);
         handle->add_device(0x100000, host);
 
-        handle->configure_log(true, false);
+        match_blackparrot(handle->get_core(0), pmps);
+
+        // Commit logging records each instruction's register writes
+        handle->configure_log(false, true);
         handle->get_core(0)->get_state()->pc = base;
         handle->set_debug(0);
     });
 
     return handle;
+}
+
+// CSRs whose values Spike can't predict (counters, pending interrupts) or that
+// identify the implementation: a read of one takes BlackParrot's value
+static bool csr_is_nondeterministic(int csr) {
+    return (csr >= CSR_CYCLE && csr <= CSR_HPMCOUNTER31)
+        || (csr >= CSR_MCYCLE && csr <= CSR_MHPMCOUNTER31)
+        || csr == CSR_MIP || csr == CSR_SIP
+        || csr == CSR_MVENDORID || csr == CSR_MARCHID || csr == CSR_MIMPID;
 }
 
 extern "C" int cosim_step(sim_t *sim_pointer,
@@ -119,19 +171,27 @@ extern "C" int cosim_step(sim_t *sim_pointer,
 
     p->step(1);
 
-    auto& mem_write = s->log_mem_write;
-    auto& log = s->log_reg_write;
-    auto& mem_read = s->log_mem_read;
+    // csrrw, csrrs, csrrc and their immediate forms
+    int rd = (insn >> 7) & 0x1f;
+    bool csr_read = ((insn & 0x7f) == 0x73) && (((insn >> 12) & 0x3) != 0) && (rd != 0);
+    if (csr_read && csr_is_nondeterministic(insn >> 20)) {
+        s->XPR.write(rd, wdata);
+        return 0;
+    }
 
-    for (auto &regwrite : log) {
+    for (auto &regwrite : s->log_reg_write) {
         int emu_rd = regwrite.first >> 4;
         int emu_type = regwrite.first & 0xf;
-        int emu_wdata = regwrite.second.v[0];
+        uint64_t emu_wdata = regwrite.second.v[0];
 
-        if (wdata != emu_wdata) {
-            printf("[error] EMU PC %016" PRIx64 ", DUT PC %016" PRIx64 "\n", emu_pc, pc);
-            printf("[error] EMU WDATA %016" PRIx64 ", DUT WDATA %016" PRIx64 "\n", emu_wdata, wdata);
-            return 3;
+        // 0: an integer register (x0 never changes), 1: a floating-point register
+        if ((emu_type == 0 && emu_rd != 0) || emu_type == 1) {
+            if (wdata != emu_wdata) {
+                printf("[error] EMU PC %016" PRIx64 ", DUT PC %016" PRIx64 "\n", emu_pc, pc);
+                printf("[error] EMU INSN %08x, %s%d\n", insn, emu_type ? "f" : "x", emu_rd);
+                printf("[error] EMU WDATA %016" PRIx64 ", DUT WDATA %016" PRIx64 "\n", emu_wdata, wdata);
+                return 3;
+            }
         }
     }
 
@@ -153,4 +213,3 @@ extern "C" void* cosim_finish(sim_t *sim_pointer) {
     });
     return NULL;
 }
-

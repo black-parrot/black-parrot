@@ -1,0 +1,26 @@
+name: Dependabot auto-merge
+
+# Enables auto-merge on Dependabot's GitHub Actions updates, which land once
+# ci-ok passes (CI exercises every action). Needs auto-merge allowed in the
+# repository settings and ci-ok required on the default branch.
+
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@v3
+
+      - name: Enable auto-merge
+        if: steps.meta.outputs.package-ecosystem == 'github_actions'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --squash "$PR_URL"

@@ -188,9 +188,10 @@ module bp_fe_icache
                        ,inval_op: icache_pkt_cast_i.op inside {e_icache_inval}
                        };
 
-  // Accept requests when we're in ready state and there's no blocked request in TL
+  // Accept requests when we're in ready state, there's no blocked request in TL
+  //   and the cache engine isn't holding the lock
   // Also accept request when 'forced'
-  assign yumi_o = v_i & tl_we;
+  assign yumi_o = v_i & tl_we & (~cache_req_lock_i | force_i);
 
   ///////////////////////////
   // Tag Mem Storage
@@ -514,9 +515,12 @@ module bp_fe_icache
   //   e_miss    : Cache is waiting for a cache request to be serviced
   //   e_recover : Reread the SRAMs to recover the updated TL state
   /////////////////////////////////////////////////////////////////////////////
+  // must reread TL after cache engine read request
+  wire tl_clobber = v_tl_r & ~tl_we & data_mem_pkt_yumi_o
+    & (data_mem_pkt_cast_i.opcode == e_cache_data_mem_read);
   always_comb
     case (state_r)
-      e_ready   : state_n = cache_req_yumi_i ? e_miss : state_r;
+      e_ready   : state_n = cache_req_yumi_i ? e_miss : tl_clobber ? e_recover : state_r;
       e_miss    : state_n = complete_recv ? e_recover : state_r;
       // e_recover:
       default  : state_n = e_ready;

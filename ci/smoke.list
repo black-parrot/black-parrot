@@ -1,0 +1,23 @@
+# A short check that a configuration builds, boots and runs through its memory
+# system: a few riscv-tests (integer, M, F, D, A, virtual memory, CSRs) and the
+# BlackParrot tests that exercise the caches, coherence and DRAM. CI runs it on
+# the configurations that don't run a full list.
+riscv-tests/rv64ui-p-add
+riscv-tests/rv64ui-v-add
+riscv-tests/rv64ui-v-ld
+riscv-tests/rv64um-p-mul
+riscv-tests/rv64uf-p-fadd
+riscv-tests/rv64ud-p-fadd
+riscv-tests/rv64ua-p-amoadd_d
+riscv-tests/rv64ua-p-lrsc
+riscv-tests/rv64ua-v-amoswap_d
+riscv-tests/rv64si-p-csr
+riscv-tests/rv64mi-p-csr
+bp-tests/hello_world
+bp-tests/cache_flush
+bp-tests/cache_hammer
+bp-tests/stream_hammer
+bp-tests/dram_stress
+bp-tests/l2_cache_ops
+bp-tests/paging
+bp-tests/virtual
