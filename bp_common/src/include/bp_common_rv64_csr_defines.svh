@@ -736,12 +736,7 @@
   typedef logic [63:0] rv64_dscratch1_s;                                                   \
   typedef logic [63:0] bp_dscratch1_s
 
-  // xepc, xtval and dpc keep address bits csr_addr_width-1:0, sign-extended on
-  //   read, where csr_addr_width is max(vaddr, paddr)+1 (bp_csr_addr_width_lp in
-  //   bp_be_csr): every valid Sv39 and physical address fits. A value that doesn't
-  //   is invalid in every mode and is kept as another invalid address, as the spec
-  //   allows (never as the valid alias in its low bits): bits vaddr-2:0 kept,
-  //   bit vaddr-1 clear and the bits above set
+  // CSR addresses as the max of paddr and vaddr, with 1 extra bit for invalid addresses
   `define bp_csr_addr(addr_mp, vaddr_width_mp, csr_addr_width_mp) \
     ((&addr_mp[63:csr_addr_width_mp-1] | ~|addr_mp[63:csr_addr_width_mp-1]) \
      ? addr_mp[0+:csr_addr_width_mp] \
