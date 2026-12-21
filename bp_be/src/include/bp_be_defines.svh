@@ -165,7 +165,7 @@
       logic                           instret;     /* High if instruction successfully retired */  \
       logic [fetch_ptr_mp-1:0]        count;                                                       \
       logic [issue_ptr_mp-1:0]        size;                                                        \
-      logic [vaddr_width_mp-1:0]      pc;          /* PC of the committing instruction */          \
+      logic [dword_width_gp-1:0]      pc;          /* PC of the committing instruction */          \
       logic [vaddr_width_mp-1:0]      npc;         /* Next Program Counter */                      \
       logic [vaddr_width_mp-1:0]      vaddr;       /* Virtual address or faulting addr */          \
       rv64_instr_s                    instr;       /* 32-bit RISC-V instruction payload */         \
@@ -272,7 +272,7 @@
     (paddr_width_mp-page_offset_width_gp+8)
 
   `define bp_be_commit_pkt_width(vaddr_width_mp, paddr_width_mp, fetch_ptr_mp, issue_ptr_mp) \
-    (4+`bp_be_pte_leaf_width(paddr_width_mp)+3*vaddr_width_mp+instr_width_gp+fetch_ptr_mp+issue_ptr_mp+rv64_priv_width_gp+18)
+    (4+`bp_be_pte_leaf_width(paddr_width_mp)+2*vaddr_width_mp+dword_width_gp+instr_width_gp+fetch_ptr_mp+issue_ptr_mp+rv64_priv_width_gp+18)
 
   `define bp_be_wb_pkt_width(vaddr_width_mp) \
     (3+reg_addr_width_gp+dpath_width_gp+$bits(rv64_fflags_s))
