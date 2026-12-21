@@ -132,7 +132,8 @@ module bp_be_calculator_top
 
   logic [vaddr_width_p-1:0] pipe_int_catchup_npc_lo;
   logic pipe_int_catchup_branch_lo, pipe_int_catchup_btaken_lo;
-  logic [dword_width_gp-1:0] catchup_vaddr_lo;
+  // rs1+imm in EX2 (a jalr's target, a memory op's address), from final operands
+  logic [dword_width_gp-1:0] vaddr_r;
 
   bp_be_wb_pkt_s pipe_mem_late_wb_pkt;
   logic pipe_mem_late_wb_v, pipe_mem_late_wb_yumi;
@@ -196,8 +197,7 @@ module bp_be_calculator_top
 
      ,.reservation_i(reservation_r)
      ,.flush_i(commit_pkt_cast_o.npc_w_v)
-     ,.catchup_v_i(exc_stage_r[1].ispec_v)
-     ,.catchup_vaddr_i(catchup_vaddr_lo)
+     ,.vaddr_i(vaddr_r)
 
      ,.retire_v_i(exc_stage_r[2].v)
      ,.retire_queue_v_i(exc_stage_r[2].queue_v)
@@ -313,8 +313,7 @@ module bp_be_calculator_top
 
       assign rs2_val_r =
         catchup_reservation_r.decode.irs2_r_v ? catchup_reservation_r.isrc2 : catchup_reservation_r.fsrc2;
-      // pipe_sys keeps rs1+imm (a jalr's target); an ispec rs1 is final only here
-      assign catchup_vaddr_lo = catchup_reservation_r.isrc1[0+:dword_width_gp] + catchup_reservation_r.isrc3[0+:dword_width_gp];
+      assign vaddr_r = catchup_reservation_r.isrc1[0+:dword_width_gp] + catchup_reservation_r.isrc3[0+:dword_width_gp];
     end
   else
     begin : no_catchup
@@ -322,7 +321,6 @@ module bp_be_calculator_top
       assign pipe_int_catchup_data_v_lo = '0;
       assign pipe_int_catchup_mispredict_lo = '0;
       assign pipe_int_catchup_instr_misaligned_lo = '0;
-      assign catchup_vaddr_lo = '0;
 
       wire [dword_width_gp-1:0] rs2_val_n =
         reservation_r.decode.irs2_r_v ? reservation_r.isrc2 : reservation_r.fsrc2;
@@ -332,6 +330,15 @@ module bp_be_calculator_top
         (.clk_i(clk_i)
          ,.data_i(rs2_val_n)
          ,.data_o(rs2_val_r)
+         );
+
+      wire [dword_width_gp-1:0] vaddr_n = reservation_r.isrc1[0+:dword_width_gp] + reservation_r.isrc3[0+:dword_width_gp];
+      bsg_dff
+       #(.width_p(dword_width_gp))
+       vaddr_reg
+        (.clk_i(clk_i)
+         ,.data_i(vaddr_n)
+         ,.data_o(vaddr_r)
          );
     end
 
