@@ -180,7 +180,10 @@
   `define CSR_ADDR_DSCRATCH0     12'h7b2
   `define CSR_ADDR_DSCRATCH1     12'h7b3
 
-`define declare_csr_structs(vaddr_width_mp, paddr_width_mp, csr_addr_width_mp)             \
+`define declare_csr_structs(vaddr_width_mp, paddr_width_mp)                                \
+  /* xepc, xtval and dpc keep this many address bits (see bp_csr_addr) */                  \
+  localparam bp_csr_addr_width_lp = `BSG_MAX(vaddr_width_mp, paddr_width_mp)+1;            \
+                                                                                           \
   typedef struct packed                                                                    \
   {                                                                                        \
     /* Base address for traps */                                                           \
@@ -221,8 +224,8 @@
   }  rv64_sepc_s;                                                                          \
   typedef struct packed                                                                    \
   {                                                                                        \
-    logic [csr_addr_width_mp-3:0] word_addr;                                               \
-    logic [0:0]                   align;                                                   \
+    logic [bp_csr_addr_width_lp-3:0] word_addr;                                            \
+    logic [0:0]                      align;                                                \
   }  bp_sepc_s;                                                                            \
                                                                                            \
   typedef struct packed                                                                    \
@@ -238,7 +241,7 @@
   }  bp_scause_s;                                                                          \
                                                                                            \
   typedef logic [63:0] rv64_stval_s;                                                       \
-  typedef logic [csr_addr_width_mp-1:0] bp_stval_s;                                        \
+  typedef logic [bp_csr_addr_width_lp-1:0] bp_stval_s;                                     \
                                                                                            \
   typedef struct packed                                                                    \
   {                                                                                        \
@@ -514,7 +517,7 @@
   }  bp_mip_s;                                                                             \
                                                                                            \
   typedef logic [63:0] rv64_mtval_s;                                                       \
-  typedef logic [csr_addr_width_mp-1:0] bp_mtval_s;                                        \
+  typedef logic [bp_csr_addr_width_lp-1:0] bp_mtval_s;                                     \
                                                                                            \
   typedef struct packed                                                                    \
   {                                                                                        \
@@ -524,8 +527,8 @@
   }  rv64_mepc_s;                                                                          \
   typedef struct packed                                                                    \
   {                                                                                        \
-    logic [csr_addr_width_mp-3:0] word_addr;                                               \
-    logic [0:0]                   align;                                                   \
+    logic [bp_csr_addr_width_lp-3:0] word_addr;                                            \
+    logic [0:0]                      align;                                                \
   }  bp_mepc_s;                                                                            \
                                                                                            \
   typedef struct packed {                                                                  \
@@ -728,7 +731,7 @@
   }  bp_dcsr_s;                                                                            \
                                                                                            \
   typedef logic [63:0] rv64_dpc_s;                                                         \
-  typedef logic [csr_addr_width_mp-1:0] bp_dpc_s;                                          \
+  typedef logic [bp_csr_addr_width_lp-1:0] bp_dpc_s;                                       \
                                                                                            \
   typedef logic [63:0] rv64_dscratch0_s;                                                   \
   typedef logic [63:0] bp_dscratch0_s;                                                     \
