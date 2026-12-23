@@ -406,9 +406,19 @@ module bp_be_csr
   assign apc_n = (reset_i | enter_debug | cfg_bus_cast_i.freeze) ? `BSG_SIGN_EXTEND(debug_halt_pc, dword_width_gp) : core_npc;
 
   // PCs are vaddr_width bits, so nothing is fetched from an apc that doesn't fit
-  //   in one. The CSRs flush after the instruction that goes there, and the
-  //   scheduler dispatches its fetch fault (commit_pkt.pc is apc)
+  //   in one. The CSRs flush after the instruction that goes there, and while
+  //   apc doesn't fit (commit_pkt.pc_wide) the scheduler dispatches its fetch
+  //   fault (commit_pkt.pc is apc)
   wire apc_n_wide = ~&apc_n[dword_width_gp-1:vaddr_width_p-1] & |apc_n[dword_width_gp-1:vaddr_width_p-1];
+  logic apc_wide_r;
+  bsg_dff
+   #(.width_p(1))
+   apc_wide_reg
+    (.clk_i(clk_i)
+
+     ,.data_i(apc_n_wide)
+     ,.data_o(apc_wide_r)
+     );
 
   bsg_dff_reset
    #(.width_p(2), .reset_val_p({`PRIV_MODE_M}))
@@ -871,6 +881,7 @@ module bp_be_csr
   assign commit_pkt_cast_o.size              = retire_pkt_cast_i.size;
   assign commit_pkt_cast_o.count             = retire_pkt_cast_i.count;
   assign commit_pkt_cast_o.pc                = apc_r;
+  assign commit_pkt_cast_o.pc_wide           = apc_wide_r;
   assign commit_pkt_cast_o.npc               = apc_n;
   assign commit_pkt_cast_o.vaddr             = retire_pkt_cast_i.vaddr;
   assign commit_pkt_cast_o.instr             = retire_pkt_cast_i.instr;

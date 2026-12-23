@@ -110,9 +110,9 @@ module bp_be_scheduler
      );
 
   // The CSRs' apc (commit_pkt.pc) doesn't fit in a PC after a jump or xret
-  //   there, so nothing can be fetched from it. Its fetch fault is a page fault
-  //   with translation (the address is not canonical), an access fault without
-  wire apc_wide = ~&commit_pkt_cast_i.pc[dword_width_gp-1:vaddr_width_p-1] & |commit_pkt_cast_i.pc[dword_width_gp-1:vaddr_width_p-1];
+  //   there (commit_pkt.pc_wide), so nothing can be fetched from it. Its fetch
+  //   fault is a page fault with translation (the address is not canonical), an
+  //   access fault without
   wire fetch_fault_page_v = (trans_info_cast_i.priv_mode != `PRIV_MODE_M) & trans_info_cast_i.satp_mode;
 
   // Prioritization is:
@@ -124,7 +124,7 @@ module bp_be_scheduler
   wire writeback_v   =  late_wb_v_i & (late_wb_force_i | ~issue_pkt_cast_o.v);
   wire resume_v      = ~writeback_v & ~ptw_busy_lo &  resume_i;
   wire interrupt_v   = ~writeback_v & ~ptw_busy_lo & ~resume_i & irq_pending_i;
-  wire fetch_fault_v = ~writeback_v & ~ptw_busy_lo & ~resume_i & ~irq_pending_i & apc_wide;
+  wire fetch_fault_v = ~writeback_v & ~ptw_busy_lo & ~resume_i & ~irq_pending_i & commit_pkt_cast_i.pc_wide;
 
   wire be_exc_not_instr_li =  ptw_v_lo | writeback_v | resume_v | interrupt_v | fetch_fault_v;
   wire fe_exc_not_instr_li = ~be_exc_not_instr_li & issue_pkt_cast_o.v & !issue_pkt_cast_o.fetch;
