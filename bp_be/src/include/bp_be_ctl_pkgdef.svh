@@ -242,6 +242,8 @@
     logic illegal_instr;
     logic instr_access_fault;
     logic instr_misaligned;
+    // Instruction page or access fault at an apc that doesn't fit in a PC
+    logic pc_overflow;
 
     // BP "exceptions"
     logic resume;
