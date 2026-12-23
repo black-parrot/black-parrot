@@ -166,7 +166,7 @@ module bp_mmu
   wire cached_fault_v = r_cbo_r & ptag_v_lo & ptag_uncached_lo;
   // Fault if hio bit is not enabled and we're accessing that hio
   wire hio_fault_v = (r_instr_r & ptag_v_lo & ptag_lo[ptag_width_p-1-:hio_width_p] != '0)
-    || (ptag_v_lo & ptag_lo[ptag_width_p-1-:hio_width_p] & ~hio_mask_i);
+    || (ptag_v_lo & |(ptag_lo[ptag_width_p-1-:hio_width_p] & ~hio_mask_i));
 
   // Access faults
   wire instr_access_fault_v = r_instr_r & (hio_fault_v | eaddr_oob_fault_v);
