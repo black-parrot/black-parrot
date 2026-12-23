@@ -266,15 +266,15 @@ module bp_be_csr
 
   assign irq_waiting_o = |{s_interrupt_icode_dec_li, m_interrupt_icode_dec_li};
 
-  // The fetch fault at an apc no PC can hold (apc_wide): such an address is not
-  //   canonical with translation, and not executable without
-  logic apc_fault_v;
-  wire apc_fault_page_v = (priv_mode_r != `PRIV_MODE_M) & (satp_lo.mode == 4'd8);
+  // The fetch fault at an apc that doesn't fit in a PC (pc_overflow_r): such an
+  //   address is not canonical with translation, and not executable without
+  logic pc_overflow_v;
+  wire pc_overflow_page_v = (priv_mode_r != `PRIV_MODE_M) & (satp_lo.mode == 4'd8);
 
   rv64_exception_dec_s exception_dec_li;
   assign exception_dec_li =
       '{instr_misaligned    : retire_pkt_cast_i.exception.instr_misaligned
-        ,instr_access_fault : retire_pkt_cast_i.exception.instr_access_fault | (apc_fault_v & ~apc_fault_page_v)
+        ,instr_access_fault : retire_pkt_cast_i.exception.instr_access_fault | (pc_overflow_v & ~pc_overflow_page_v)
         ,illegal_instr      : retire_pkt_cast_i.exception.illegal_instr
         ,breakpoint         : retire_pkt_cast_i.exception.ebreak
         ,load_misaligned    : retire_pkt_cast_i.exception.load_misaligned
@@ -284,7 +284,7 @@ module bp_be_csr
         ,ecall_u_mode       : retire_pkt_cast_i.exception.ecall_u
         ,ecall_s_mode       : retire_pkt_cast_i.exception.ecall_s
         ,ecall_m_mode       : retire_pkt_cast_i.exception.ecall_m
-        ,instr_page_fault   : retire_pkt_cast_i.exception.instr_page_fault | (apc_fault_v & apc_fault_page_v)
+        ,instr_page_fault   : retire_pkt_cast_i.exception.instr_page_fault | (pc_overflow_v & pc_overflow_page_v)
         ,load_page_fault    : retire_pkt_cast_i.exception.load_page_fault
         ,store_page_fault   : retire_pkt_cast_i.exception.store_page_fault
         ,default : '0
@@ -347,15 +347,17 @@ module bp_be_csr
 
   // Loads the boot PC (cfg npc) during reset as well as while frozen, so a
   //   core whose freeze is low out of reset boots from npc, not from 0. It keeps
-  //   all 64 bits, as xepc does, so it holds every address exactly
+  //   all 64 bits, as xepc does, so it holds every address exactly, and whether
+  //   they fit in a PC
   logic [dword_width_gp-1:0] apc_n, apc_r;
+  logic pc_overflow_n, pc_overflow_r;
   bsg_dff
-   #(.width_p(dword_width_gp))
+   #(.width_p(1+dword_width_gp))
    apc_reg
     (.clk_i(clk_i)
 
-     ,.data_i(apc_n)
-     ,.data_o(apc_r)
+     ,.data_i({pc_overflow_n, apc_n})
+     ,.data_o({pc_overflow_r, apc_r})
      );
 
   // Just for timing, could remove and save some regs...
@@ -412,10 +414,9 @@ module bp_be_csr
 
   // PCs are vaddr_width bits, so nothing is fetched from an apc that doesn't fit
   //   in one. The CSRs flush after the instruction that goes there, then take
-  //   the fetch fault in the next retire slot, which they request as an
-  //   interrupt does
-  wire apc_wide   = ~&apc_r[dword_width_gp-1:vaddr_width_p-1] & |apc_r[dword_width_gp-1:vaddr_width_p-1];
-  wire apc_n_wide = ~&apc_n[dword_width_gp-1:vaddr_width_p-1] & |apc_n[dword_width_gp-1:vaddr_width_p-1];
+  //   its fetch fault themselves in the next cycle, unless an interrupt is
+  //   pending, which the scheduler dispatches first
+  assign pc_overflow_n = ~&apc_n[dword_width_gp-1:vaddr_width_p-1] & |apc_n[dword_width_gp-1:vaddr_width_p-1];
 
   bsg_dff_reset
    #(.width_p(2), .reset_val_p({`PRIV_MODE_M}))
@@ -460,7 +461,7 @@ module bp_be_csr
   // 8, 9, 11 -> zero
   wire [dword_width_gp-1:0] tval_li = (exception_ecode_li inside {2})
     ? retire_pkt_cast_i.instr
-    : (apc_fault_v || exception_ecode_li inside {0, 3})
+    : (pc_overflow_v || exception_ecode_li inside {0, 3})
       ? `BSG_SIGN_EXTEND(apc_r, dword_width_gp)
       : (exception_ecode_li inside {1, 4, 5, 6, 7, 12, 13, 15})
         ? `BSG_SIGN_EXTEND(retire_pkt_cast_i.vaddr, dword_width_gp)
@@ -709,7 +710,7 @@ module bp_be_csr
         default: begin end
       endcase
 
-      if (retire_pkt_cast_i.exception._interrupt & ~apc_fault_v)
+      if (retire_pkt_cast_i.exception._interrupt)
         begin
           if (m_interrupt_icode_v_li & mgie)
             begin
@@ -802,8 +803,8 @@ module bp_be_csr
           dcsr_li.cause  = 1; // Ebreak
           dcsr_li.prv    = priv_mode_r;
         end
-      // Always break in single step mode
-      else if ((retire_pkt_cast_i.queue_v | apc_fault_v) & dcsr_lo.step)
+      // Always break in single step mode, after an instruction or the trap it takes
+      else if ((retire_pkt_cast_i.queue_v | exception_v_lo) & dcsr_lo.step)
         begin
           enter_debug    = 1'b1;
           dpc_li         = `BSG_SIGN_EXTEND(core_npc, dword_width_gp);
@@ -858,11 +859,9 @@ module bp_be_csr
       mstatus_li.fs |= {2{retire_pkt_cast_i.instret & instr_fany_li}};
     end
 
-  wire irq_pending_li = (~dcsr_lo.step | dcsr_lo.stepie)
+  assign irq_pending_o = (~dcsr_lo.step | dcsr_lo.stepie)
     & ((d_interrupt_icode_v_li & dgie) | (m_interrupt_icode_v_li & mgie) | (s_interrupt_icode_v_li & sgie));
-  // A wide apc's slot takes the fetch fault unless it takes an interrupt
-  assign irq_pending_o = irq_pending_li | apc_wide;
-  assign apc_fault_v = retire_pkt_cast_i.exception._interrupt & apc_wide & ~irq_pending_li;
+  assign pc_overflow_v = pc_overflow_r & ~irq_pending_o;
 
   // The supervisor external interrupt line does not impact the supervisor software interrupt bit of MIP.
   // However, software read operations return as if it does. bit 9 is supervisor software-writeable external interrupt.
@@ -875,7 +874,7 @@ module bp_be_csr
       default: csr_r_data_o = csr_data_lo;
     endcase
 
-  assign commit_pkt_cast_o.npc_w_v           = |{retire_pkt_cast_i.special, retire_pkt_cast_i.exception} | (retire_pkt_cast_i.instret & apc_n_wide);
+  assign commit_pkt_cast_o.npc_w_v           = |{retire_pkt_cast_i.special, retire_pkt_cast_i.exception} | (retire_pkt_cast_i.instret & pc_overflow_n) | pc_overflow_v;
   assign commit_pkt_cast_o.queue_v           = retire_pkt_cast_i.queue_v & ~|retire_pkt_cast_i.exception;
   assign commit_pkt_cast_o.instret           = retire_pkt_cast_i.instret;
   assign commit_pkt_cast_o.size              = retire_pkt_cast_i.size;
