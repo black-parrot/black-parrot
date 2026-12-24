@@ -1250,7 +1250,8 @@ module bp_be_dcache
   wire [assoc_p-1:0] pseudo_hit =
     (data_mem_pkt_v_i << data_mem_pkt_cast_i.way_id) | (tag_mem_pkt_v_i << tag_mem_pkt_cast_i.way_id);
   assign snoop_hit      = {3{pseudo_hit}};
-  assign snoop_ld_data  = data_mem_data_li;
+  // The packet itself: data_mem_data_li has the data of a store while the write buffer drains
+  assign snoop_ld_data  = data_mem_pkt_data_li;
   assign snoop_paddr    = fill_paddr_r;
   assign snoop_st_data  = fill_st_data_r;
   assign snoop_decode   = fill_decode_r;
