@@ -341,10 +341,11 @@ module bp_be_csr
      );
 
   // Loads the boot PC (cfg npc) during reset as well as while frozen, so a
-  //   core whose freeze is low out of reset boots from npc, not from 0
-  logic [vaddr_width_p-1:0] apc_n, apc_r;
+  //   core whose freeze is low out of reset boots from npc, not from 0. It keeps
+  //   all 64 bits, as xepc does, so it holds every address exactly
+  logic [dword_width_gp-1:0] apc_n, apc_r;
   bsg_dff
-   #(.width_p(vaddr_width_p))
+   #(.width_p(dword_width_gp))
    apc_reg
     (.clk_i(clk_i)
 
@@ -372,7 +373,7 @@ module bp_be_csr
 
   wire ret_v = |{retire_pkt_cast_i.special.dret, retire_pkt_cast_i.special.mret, retire_pkt_cast_i.special.sret};
 
-  wire [vaddr_width_p-1:0] ret_pc =
+  wire [dword_width_gp-1:0] ret_pc =
     retire_pkt_cast_i.special.sret
     ? sepc_lo
     : retire_pkt_cast_i.special.mret
@@ -384,16 +385,16 @@ module bp_be_csr
       ? {stvec_lo.base, 2'b00}
       : {mtvec_lo.base, 2'b00};
 
-  wire [vaddr_width_p-1:0] core_npc =
+  wire [dword_width_gp-1:0] core_npc =
     (exception_v_lo | interrupt_v_lo)
-    ? tvec_pc
+    ? `BSG_SIGN_EXTEND(tvec_pc, dword_width_gp)
     : ret_v
       ? ret_pc
       : retire_pkt_cast_i.instret
         ? retire_pkt_cast_i.npc
         : apc_r;
 
-  assign apc_n = (reset_i | enter_debug | cfg_bus_cast_i.freeze) ? debug_halt_pc : core_npc;
+  assign apc_n = (reset_i | enter_debug | cfg_bus_cast_i.freeze) ? `BSG_SIGN_EXTEND(debug_halt_pc, dword_width_gp) : core_npc;
 
   bsg_dff_reset
    #(.width_p(2), .reset_val_p({`PRIV_MODE_M}))
@@ -780,8 +781,9 @@ module bp_be_csr
           dcsr_li.cause  = 1; // Ebreak
           dcsr_li.prv    = priv_mode_r;
         end
-      // Always break in single step mode
-      else if (retire_pkt_cast_i.queue_v & dcsr_lo.step)
+      // Always break in single step mode, after an instruction or at a trap (the
+      //   scheduler's fetch fault at an NPC no PC can hold is no instruction's)
+      else if ((retire_pkt_cast_i.queue_v | exception_v_lo) & dcsr_lo.step)
         begin
           enter_debug    = 1'b1;
           dpc_li         = `BSG_SIGN_EXTEND(core_npc, dword_width_gp);

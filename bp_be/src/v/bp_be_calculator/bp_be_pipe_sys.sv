@@ -72,7 +72,6 @@ module bp_be_pipe_sys
   assign reservation = reservation_i;
   assign decode = reservation.decode;
   assign instr  = reservation.instr;
-  wire [vaddr_width_p-1:0] pc  = reservation.pc;
   wire [dword_width_gp-1:0] rs1 = reservation.isrc1;
   wire [dword_width_gp-1:0] rs2 = reservation.isrc2;
   wire [dword_width_gp-1:0] imm = reservation.isrc3;
@@ -114,7 +113,7 @@ module bp_be_pipe_sys
      ,.frm_dyn_o(frm_dyn_o)
      );
 
-  logic [vaddr_width_p-1:0] retire_npc_r;
+  logic [dword_width_gp-1:0] retire_npc_r;
   logic [dword_width_gp-1:0] retire_nvaddr_r, retire_vaddr_r;
   logic [dword_width_gp-1:0] retire_ndata_r, retire_data_r;
   logic [fetch_ptr_p-1:0] retire_nsize_r, retire_size_r;
