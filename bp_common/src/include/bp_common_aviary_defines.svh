@@ -50,6 +50,8 @@
     , localparam asid_width_p    = proc_param_lp.asid_width                                        \
     , localparam num_pmp_p       = proc_param_lp.num_pmp                                           \
     , localparam hio_width_p     = paddr_width_p - daddr_width_p                                   \
+    , localparam eaddr_width_p   = 64                                                              \
+    , localparam pc_addr_width_p = `BSG_MAX(vaddr_width_p, paddr_width_p)+1                        \
                                                                                                    \
     , localparam branch_metadata_fwd_width_p = proc_param_lp.branch_metadata_fwd_width             \
     , localparam ras_idx_width_p             = proc_param_lp.ras_idx_width                         \
@@ -182,7 +184,7 @@
                                                                                                    \
     , localparam did_width_p = mem_noc_did_width_p                                                 \
                                                                                                    \
-    , localparam etag_width_p  = dword_width_gp - page_offset_width_gp                             \
+    , localparam etag_width_p  = eaddr_width_p - page_offset_width_gp                              \
     , localparam vtag_width_p  = vaddr_width_p - page_offset_width_gp                              \
     , localparam ptag_width_p  = paddr_width_p - page_offset_width_gp                              \
     , localparam dtag_width_p  = daddr_width_p - page_offset_width_gp                              \

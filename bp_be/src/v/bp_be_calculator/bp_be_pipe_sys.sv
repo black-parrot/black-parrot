@@ -72,7 +72,7 @@ module bp_be_pipe_sys
   assign reservation = reservation_i;
   assign decode = reservation.decode;
   assign instr  = reservation.instr;
-  wire [vaddr_width_p-1:0] pc  = reservation.pc;
+  wire [pc_addr_width_p-1:0] pc  = reservation.pc;
   wire [dword_width_gp-1:0] rs1 = reservation.isrc1;
   wire [dword_width_gp-1:0] rs2 = reservation.isrc2;
   wire [dword_width_gp-1:0] imm = reservation.isrc3;
@@ -114,8 +114,8 @@ module bp_be_pipe_sys
      ,.frm_dyn_o(frm_dyn_o)
      );
 
-  logic [vaddr_width_p-1:0] retire_npc_r;
-  logic [dword_width_gp-1:0] retire_nvaddr_r, retire_vaddr_r;
+  logic [pc_addr_width_p-1:0] retire_npc_r;
+  logic [eaddr_width_p-1:0] retire_neaddr_r, retire_eaddr_r;
   logic [dword_width_gp-1:0] retire_ndata_r, retire_data_r;
   logic [fetch_ptr_p-1:0] retire_nsize_r, retire_size_r;
   logic [fetch_ptr_p-1:0] retire_ncount_r, retire_count_r;
@@ -127,8 +127,8 @@ module bp_be_pipe_sys
     begin
       retire_npc_r <= reservation.pc;
 
-      retire_nvaddr_r <= rs1+imm;
-      retire_vaddr_r  <= retire_nvaddr_r;
+      retire_neaddr_r <= rs1+imm;
+      retire_eaddr_r  <= retire_neaddr_r;
 
       retire_ndata_r <= rs2;
       retire_data_r  <= retire_ndata_r;
@@ -161,9 +161,9 @@ module bp_be_pipe_sys
       {1'b1, `RV64_CSRRCI}: retire_data_li = ~retire_imm_li & retire_data_i;
       {1'b1, `RV64_CSRRWI}: retire_data_li =  retire_imm_li;
 
-      {1'b1, `RV64_CSRRS }: retire_data_li =  retire_vaddr_r | retire_data_i;
-      {1'b1, `RV64_CSRRC }: retire_data_li = ~retire_vaddr_r & retire_data_i;
-      {1'b1, `RV64_CSRRW }: retire_data_li =  retire_vaddr_r;
+      {1'b1, `RV64_CSRRS }: retire_data_li =  retire_eaddr_r | retire_data_i;
+      {1'b1, `RV64_CSRRC }: retire_data_li = ~retire_eaddr_r & retire_data_i;
+      {1'b1, `RV64_CSRRW }: retire_data_li =  retire_eaddr_r;
       default             : retire_data_li = retire_data_i;
     endcase
 
@@ -179,7 +179,7 @@ module bp_be_pipe_sys
       ,size        : retire_size_r
       ,count       : retire_count_r
       ,npc         : retire_npc_r
-      ,vaddr       : retire_vaddr_r
+      ,eaddr       : retire_eaddr_r
       ,data        : retire_data_li
       ,instr       : retire_instr_r
       ,exception   : retire_v_i ? retire_exception_i : '0
