@@ -30,11 +30,6 @@ module bp_be_pipe_sys
 
    , input [reservation_width_lp-1:0]        reservation_i
    , input                                   flush_i
-   // rs1+imm in EX1, and in EX2 for an ispec instruction, whose rs1 is final
-   //   only there
-   , input [dword_width_gp-1:0]              vaddr_i
-   , input                                   catchup_v_i
-   , input [dword_width_gp-1:0]              catchup_vaddr_i
 
    , input                                   retire_v_i
    , input                                   retire_queue_v_i
@@ -77,8 +72,9 @@ module bp_be_pipe_sys
   assign reservation = reservation_i;
   assign decode = reservation.decode;
   assign instr  = reservation.instr;
-  wire [vaddr_width_p-1:0] pc  = reservation.pc;
+  wire [dword_width_gp-1:0] rs1 = reservation.isrc1;
   wire [dword_width_gp-1:0] rs2 = reservation.isrc2;
+  wire [dword_width_gp-1:0] imm = reservation.isrc3;
 
   wire csr_v_li = reservation.decode.csr_r_v | reservation.decode.csr_w_v;
   wire [rv64_csr_addr_width_gp-1:0] csr_addr_li = instr.t.itype.imm12;
@@ -117,7 +113,7 @@ module bp_be_pipe_sys
      ,.frm_dyn_o(frm_dyn_o)
      );
 
-  logic [vaddr_width_p-1:0] retire_npc_r;
+  logic [dword_width_gp-1:0] retire_npc_r;
   logic [dword_width_gp-1:0] retire_nvaddr_r, retire_vaddr_r;
   logic [dword_width_gp-1:0] retire_ndata_r, retire_data_r;
   logic [fetch_ptr_p-1:0] retire_nsize_r, retire_size_r;
@@ -130,8 +126,8 @@ module bp_be_pipe_sys
     begin
       retire_npc_r <= reservation.pc;
 
-      retire_nvaddr_r <= vaddr_i;
-      retire_vaddr_r  <= catchup_v_i ? catchup_vaddr_i : retire_nvaddr_r;
+      retire_nvaddr_r <= rs1+imm;
+      retire_vaddr_r  <= retire_nvaddr_r;
 
       retire_ndata_r <= rs2;
       retire_data_r  <= retire_ndata_r;

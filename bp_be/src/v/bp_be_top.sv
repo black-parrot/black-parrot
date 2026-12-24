@@ -97,8 +97,8 @@ module bp_be_top
   logic late_wb_v_lo, late_wb_force_lo, late_wb_yumi_li;
 
   bp_be_issue_pkt_s issue_pkt;
-  logic [vaddr_width_p-1:0] expected_npc_lo;
-  logic npc_mismatch_lo, poison_isd_lo, clear_iss_lo, suppress_iss_lo, resume_lo;
+  logic [dword_width_gp-1:0] expected_npc_lo;
+  logic npc_wide_lo, npc_mismatch_lo, poison_isd_lo, clear_iss_lo, suppress_iss_lo, resume_lo;
 
   logic cmd_full_n_lo, cmd_full_r_lo, cmd_empty_n_lo, cmd_empty_r_lo;
   logic mem_ordered_lo, mem_busy_lo, idiv_busy_lo, fdiv_busy_lo;
@@ -112,6 +112,7 @@ module bp_be_top
 
      ,.issue_pkt_i(issue_pkt)
      ,.expected_npc_o(expected_npc_lo)
+     ,.npc_wide_o(npc_wide_lo)
 
      ,.fe_cmd_o(fe_cmd_o)
      ,.fe_cmd_v_o(fe_cmd_v_o)
@@ -168,6 +169,7 @@ module bp_be_top
      ,.suppress_iss_i(suppress_iss_lo)
      ,.clear_iss_i(clear_iss_lo)
      ,.expected_npc_i(expected_npc_lo)
+     ,.npc_wide_i(npc_wide_lo)
      ,.hazard_v_i(hazard_v)
      ,.ispec_v_i(ispec_v)
      ,.irq_pending_i(irq_pending_lo)

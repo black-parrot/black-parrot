@@ -31,7 +31,7 @@ module bp_be_pipe_int
    , output logic                           v_o
    , output logic                           branch_o
    , output logic                           btaken_o
-   , output logic [vaddr_width_p-1:0]       npc_o
+   , output logic [dword_width_gp-1:0]      npc_o
    , output logic                           instr_misaligned_v_o
    );
 
@@ -46,7 +46,7 @@ module bp_be_pipe_int
   assign reservation = reservation_i;
   assign decode = reservation.decode;
   assign instr = reservation.instr;
-  wire [vaddr_width_p-1:0] pc  = reservation.pc;
+  wire [dword_width_gp-1:0] pc = reservation.pc;
   wire [int_rec_width_gp-1:0] rs1 = reservation.isrc1;
   wire [int_rec_width_gp-1:0] rs2 = reservation.isrc2;
   wire [int_rec_width_gp-1:0] imm = reservation.isrc3;
@@ -62,18 +62,16 @@ module bp_be_pipe_int
   assign shamtn = (opw_v ? 32 : 64) - shamt;
 
   // We need a separate adder here to do branch comparison + address calc
-  wire [vaddr_width_p-1:0] baddr = decode.jr_v ? rs1 : pc;
-  wire [vaddr_width_p-1:0] taken_raw = baddr + imm;
-  wire [vaddr_width_p-1:0] taken_tgt = taken_raw & {{vaddr_width_p-1{1'b1}}, 1'b0};
-  wire [vaddr_width_p-1:0] ntaken_tgt = pc + (reservation.size << 1'b1);
-  wire [dword_width_gp-1:0] ntaken_data = `BSG_SIGN_EXTEND(pc, dword_width_gp) + (reservation.size << 1'b1);
-  wire [dword_width_gp-1:0] pc_data = `BSG_SIGN_EXTEND(pc, dword_width_gp);
+  wire [dword_width_gp-1:0] baddr = decode.jr_v ? rs1 : pc;
+  wire [dword_width_gp-1:0] taken_raw = baddr + imm;
+  wire [dword_width_gp-1:0] taken_tgt = taken_raw & {{dword_width_gp-1{1'b1}}, 1'b0};
+  wire [dword_width_gp-1:0] ntaken_tgt = pc + (reservation.size << 1'b1);
 
   logic [dword_width_gp-1:0] src1;
   wire [dword_width_gp-1:0] rs1_rev = {<<{rs1[0+:dword_width_gp]}};
   always_comb
     case (decode.src1_sel)
-      e_src1_is_rs1     : src1 = decode.irs1_r_v ? rs1 : pc_data;
+      e_src1_is_rs1     : src1 = decode.irs1_r_v ? rs1 : pc;
       e_src1_is_rs1_rev : src1 = opw_v ? {32'b0, rs1_rev[word_width_gp+:word_width_gp]} : rs1_rev;
       e_src1_is_rs1_lsh : src1 = rs1 <<  shamt;
       e_src1_is_rs1_lshn: src1 = rs1 << shamtn;
@@ -196,7 +194,7 @@ module bp_be_pipe_int
      ,.reg_o(ird_data_lo)
      );
 
-  assign data_o = (decode.j_v | decode.jr_v) ? ntaken_data : ird_data_lo;
+  assign data_o = (decode.j_v | decode.jr_v) ? ntaken_tgt : ird_data_lo;
   assign v_o    = en_i & reservation.v & reservation.decode.pipe_int_v;
 
   assign instr_misaligned_v_o = en_i & btaken_o & (taken_tgt[1:0] != 2'b00) & ~|compressed_support_p;

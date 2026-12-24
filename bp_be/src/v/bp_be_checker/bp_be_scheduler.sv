@@ -26,7 +26,8 @@ module bp_be_scheduler
    , input                                    reset_i
 
    , output logic [issue_pkt_width_lp-1:0]    issue_pkt_o
-   , input [vaddr_width_p-1:0]                expected_npc_i
+   , input [dword_width_gp-1:0]               expected_npc_i
+   , input                                    npc_wide_i
    , input                                    clear_iss_i
    , input                                    suppress_iss_i
    , input                                    resume_i
@@ -109,16 +110,24 @@ module bp_be_scheduler
      ,.data_i(ptw_data_li)
      );
 
+  // The director's NPC is an address no PC can hold (npc_wide), so nothing is
+  //   fetched there. Its fetch fault issues where the FE's instruction would:
+  //   a page fault with translation (the address is not canonical), an access
+  //   fault without
+  wire fetch_fault_page_v = (trans_info_cast_i.priv_mode != `PRIV_MODE_M) & trans_info_cast_i.satp_mode;
+
   // Prioritization is:
   //   1/2) ptw_fill_pkt/writeback pkt, since there is no backpressure
   //   2) resume request
   //   3) interrupt request
-  //   4) finally, fe queue
-  wire writeback_v =  late_wb_v_i & (late_wb_force_i | ~issue_pkt_cast_o.v);
-  wire resume_v    = ~writeback_v & ~ptw_busy_lo &  resume_i;
-  wire interrupt_v = ~writeback_v & ~ptw_busy_lo & ~resume_i & irq_pending_i;
+  //   4) fetch fault at the NPC
+  //   5) finally, fe queue
+  wire writeback_v   =  late_wb_v_i & (late_wb_force_i | ~issue_pkt_cast_o.v);
+  wire resume_v      = ~writeback_v & ~ptw_busy_lo &  resume_i;
+  wire interrupt_v   = ~writeback_v & ~ptw_busy_lo & ~resume_i & irq_pending_i;
+  wire fetch_fault_v = ~writeback_v & ~ptw_busy_lo & ~suppress_iss_i & ~irq_pending_i & npc_wide_i;
 
-  wire be_exc_not_instr_li =  ptw_v_lo | writeback_v | resume_v | interrupt_v;
+  wire be_exc_not_instr_li =  ptw_v_lo | writeback_v | resume_v | interrupt_v | fetch_fault_v;
   wire fe_exc_not_instr_li = ~be_exc_not_instr_li & issue_pkt_cast_o.v & !issue_pkt_cast_o.fetch;
   wire fe_instr_not_exc_li = ~be_exc_not_instr_li & issue_pkt_cast_o.v &  issue_pkt_cast_o.fetch;
 
@@ -210,7 +219,7 @@ module bp_be_scheduler
 
   bp_be_decode_s be_exc_decode_li, wb_decode_li, walk_decode_li;
   rv64_instr_fmatype_s be_exc_instr_li, wb_instr_li;
-  wire [dpath_width_gp-1:0] be_exc_vaddr_li = ptw_v_lo ? ptw_addr_lo : writeback_v ? '0 : '0;
+  wire [dpath_width_gp-1:0] be_exc_vaddr_li = ptw_v_lo ? ptw_addr_lo : fetch_fault_v ? expected_npc_i : '0;
   wire [dpath_width_gp-1:0] be_exc_data_li = ptw_v_lo ? ptw_pte_lo : writeback_v ? late_wb_pkt_cast_i.rd_data : '0;
   wire [dpath_width_gp-1:0] be_exc_imm_li = ptw_v_lo ? '0 : writeback_v ? late_wb_pkt_cast_i.fflags : '0;
   assign be_exc_decode_li = ptw_v_lo ? walk_decode_li : writeback_v ? wb_decode_li : '0;
@@ -249,6 +258,8 @@ module bp_be_scheduler
       dispatch_pkt_cast_o.exception.dtlb_fill        |= be_exc_not_instr_li & ptw_dtlb_fill_lo;
       dispatch_pkt_cast_o.exception.resume           |= be_exc_not_instr_li & resume_v;
       dispatch_pkt_cast_o.exception._interrupt       |= be_exc_not_instr_li & interrupt_v;
+      dispatch_pkt_cast_o.exception.instr_page_fault   |= fetch_fault_v &  fetch_fault_page_v;
+      dispatch_pkt_cast_o.exception.instr_access_fault |= fetch_fault_v & ~fetch_fault_page_v;
 
       dispatch_pkt_cast_o.exception.instr_access_fault |= fe_exc_not_instr_li & issue_pkt_cast_o.instr_access_fault;
       dispatch_pkt_cast_o.exception.instr_page_fault   |= fe_exc_not_instr_li & issue_pkt_cast_o.instr_page_fault;
