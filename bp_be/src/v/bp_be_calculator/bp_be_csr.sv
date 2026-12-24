@@ -342,9 +342,9 @@ module bp_be_csr
 
   // Loads the boot PC (cfg npc) during reset as well as while frozen, so a
   //   core whose freeze is low out of reset boots from npc, not from 0
-  logic [vaddr_width_p-1:0] apc_n, apc_r;
+  logic [pc_width_lp-1:0] apc_n, apc_r;
   bsg_dff
-   #(.width_p(vaddr_width_p))
+   #(.width_p(pc_width_lp))
    apc_reg
     (.clk_i(clk_i)
 
@@ -362,29 +362,30 @@ module bp_be_csr
      ,.data_i(cfg_npc_n)
      ,.data_o(cfg_npc_r)
      );
+  wire [pc_width_lp-1:0] cfg_npc = `BSG_SIGN_EXTEND(cfg_npc_r, pc_width_lp);
   // This currently depends on specific offsets in the debug module which are
   //   compatible with the pulp-platform debug rom:
   // https://github.com/pulp-platform/riscv-dbg/blob/64f48cd8ef3ed4269ab3dfcc32e8a137a871e3e1/src/dm_pkg.sv#L28
   // For now, assume that debug_halt_pc is 16 byte aligned to avoid another mux
-  wire [vaddr_width_p-1:0] debug_halt_pc      = {cfg_npc_r[vaddr_width_p-1:4], 4'b0000};
-  wire [vaddr_width_p-1:0] debug_resume_pc    = {cfg_npc_r[vaddr_width_p-1:4], 4'b0100};
-  wire [vaddr_width_p-1:0] debug_exception_pc = {cfg_npc_r[vaddr_width_p-1:4], 4'b1000};
+  wire [pc_width_lp-1:0] debug_halt_pc      = {cfg_npc[pc_width_lp-1:4], 4'b0000};
+  wire [pc_width_lp-1:0] debug_resume_pc    = {cfg_npc[pc_width_lp-1:4], 4'b0100};
+  wire [pc_width_lp-1:0] debug_exception_pc = {cfg_npc[pc_width_lp-1:4], 4'b1000};
 
   wire ret_v = |{retire_pkt_cast_i.special.dret, retire_pkt_cast_i.special.mret, retire_pkt_cast_i.special.sret};
 
-  wire [vaddr_width_p-1:0] ret_pc =
+  wire [pc_width_lp-1:0] ret_pc =
     retire_pkt_cast_i.special.sret
     ? sepc_lo
     : retire_pkt_cast_i.special.mret
       ? mepc_lo
       : dpc_lo;
-  wire [vaddr_width_p-1:0] tvec_pc =
+  wire [pc_width_lp-1:0] tvec_pc =
     is_debug_mode ? debug_exception_pc
     : (priv_mode_n == `PRIV_MODE_S)
       ? {stvec_lo.base, 2'b00}
       : {mtvec_lo.base, 2'b00};
 
-  wire [vaddr_width_p-1:0] core_npc =
+  wire [pc_width_lp-1:0] core_npc =
     (exception_v_lo | interrupt_v_lo)
     ? tvec_pc
     : ret_v
@@ -780,8 +781,8 @@ module bp_be_csr
           dcsr_li.cause  = 1; // Ebreak
           dcsr_li.prv    = priv_mode_r;
         end
-      // Always break in single step mode
-      else if (retire_pkt_cast_i.queue_v & dcsr_lo.step)
+      // Always break in single step mode, after an instruction or at a trap
+      else if ((retire_pkt_cast_i.queue_v | exception_v_lo) & dcsr_lo.step)
         begin
           enter_debug    = 1'b1;
           dpc_li         = `BSG_SIGN_EXTEND(core_npc, dword_width_gp);

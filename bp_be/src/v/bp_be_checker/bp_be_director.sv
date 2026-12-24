@@ -32,7 +32,8 @@ module bp_be_director
 
    // Dependency information
    , input [issue_pkt_width_lp-1:0]     issue_pkt_i
-   , output logic [vaddr_width_p-1:0]   expected_npc_o
+   , output logic [pc_width_lp-1:0]     expected_npc_o
+   , output logic                       npc_wide_o
    , output logic                       poison_isd_o
    , output logic                       clear_iss_o
    , output logic                       suppress_iss_o
@@ -77,12 +78,13 @@ module bp_be_director
 
   // Module instantiations
   // Update the NPC on a valid instruction in ex1 or upon commit
-  logic [vaddr_width_p-1:0] npc_n, npc_r;
+  logic [pc_width_lp-1:0] npc_n, npc_r;
   wire npc_w_v = commit_pkt_cast_i.npc_w_v | br_pkt_cast_i.v;
+  wire [pc_width_lp-1:0] issue_pc = `BSG_SIGN_EXTEND(issue_pkt_cast_i.pc, pc_width_lp);
 
-  assign npc_n = commit_pkt_cast_i.npc_w_v ? commit_pkt_cast_i.npc : br_pkt_cast_i.bspec ? issue_pkt_cast_i.pc : br_pkt_cast_i.npc;
+  assign npc_n = commit_pkt_cast_i.npc_w_v ? commit_pkt_cast_i.npc : br_pkt_cast_i.bspec ? issue_pc : br_pkt_cast_i.npc;
   bsg_dff_reset_en_bypass
-   #(.width_p(vaddr_width_p))
+   #(.width_p(pc_width_lp))
    npc_reg
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
@@ -93,8 +95,13 @@ module bp_be_director
      );
   assign expected_npc_o = npc_r;
 
-  wire npc_mismatch_v = issue_pkt_cast_i.v & (expected_npc_o != issue_pkt_cast_i.pc);
-  wire npc_match_v    = issue_pkt_cast_i.v & (expected_npc_o == issue_pkt_cast_i.pc);
+  // An NPC that no FE PC can hold (wide) matches nothing from the FE, and no
+  //   mispredict redirect is sent for it. The scheduler issues its fetch fault
+  //   instead
+  assign npc_wide_o = ~&npc_r[pc_width_lp-1:vaddr_width_p-1] & |npc_r[pc_width_lp-1:vaddr_width_p-1];
+
+  wire npc_mismatch_v = issue_pkt_cast_i.v & (expected_npc_o != issue_pc);
+  wire npc_match_v    = issue_pkt_cast_i.v & (expected_npc_o == issue_pc);
   assign poison_isd_o = npc_mismatch_v;
 
   logic btaken_pending, attaboy_pending;
@@ -232,7 +239,7 @@ module bp_be_director
 
           fe_cmd_v_li = 1'b1;
         end
-      else if (npc_mismatch_v)
+      else if (npc_mismatch_v & ~npc_wide_o)
         begin
           fe_cmd_li.opcode                                 = e_op_pc_redirection;
           fe_cmd_li.npc                                    = expected_npc_o;

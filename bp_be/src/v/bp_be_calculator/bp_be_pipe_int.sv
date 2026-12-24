@@ -31,7 +31,7 @@ module bp_be_pipe_int
    , output logic                           v_o
    , output logic                           branch_o
    , output logic                           btaken_o
-   , output logic [vaddr_width_p-1:0]       npc_o
+   , output logic [pc_width_lp-1:0]         npc_o
    , output logic                           instr_misaligned_v_o
    );
 
@@ -46,7 +46,7 @@ module bp_be_pipe_int
   assign reservation = reservation_i;
   assign decode = reservation.decode;
   assign instr = reservation.instr;
-  wire [vaddr_width_p-1:0] pc  = reservation.pc;
+  wire [pc_width_lp-1:0] pc  = reservation.pc;
   wire [int_rec_width_gp-1:0] rs1 = reservation.isrc1;
   wire [int_rec_width_gp-1:0] rs2 = reservation.isrc2;
   wire [int_rec_width_gp-1:0] imm = reservation.isrc3;
@@ -62,12 +62,12 @@ module bp_be_pipe_int
   assign shamtn = (opw_v ? 32 : 64) - shamt;
 
   // We need a separate adder here to do branch comparison + address calc
-  wire [vaddr_width_p-1:0] baddr = decode.jr_v ? rs1 : pc;
-  wire [vaddr_width_p-1:0] taken_raw = baddr + imm;
-  wire [vaddr_width_p-1:0] taken_tgt = taken_raw & {{vaddr_width_p-1{1'b1}}, 1'b0};
-  wire [vaddr_width_p-1:0] ntaken_tgt = pc + (reservation.size << 1'b1);
-  wire [dword_width_gp-1:0] ntaken_data = `BSG_SIGN_EXTEND(ntaken_tgt, dword_width_gp);
   wire [dword_width_gp-1:0] pc_data = `BSG_SIGN_EXTEND(pc, dword_width_gp);
+  wire [dword_width_gp-1:0] baddr = decode.jr_v ? rs1 : pc_data;
+  wire [dword_width_gp-1:0] taken_raw = baddr + imm;
+  wire [pc_width_lp-1:0] taken_tgt = `bp_csr_addr(taken_raw, vaddr_width_p, pc_width_lp) & {{pc_width_lp-1{1'b1}}, 1'b0};
+  wire [pc_width_lp-1:0] ntaken_tgt = pc + (reservation.size << 1'b1);
+  wire [dword_width_gp-1:0] ntaken_data = `BSG_SIGN_EXTEND(ntaken_tgt, dword_width_gp);
 
   logic [dword_width_gp-1:0] src1;
   wire [dword_width_gp-1:0] rs1_rev = {<<{rs1[0+:dword_width_gp]}};
