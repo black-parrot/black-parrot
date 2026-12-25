@@ -572,7 +572,13 @@ module bp_uce
             data_mem_pkt_cast_o.fill_index = {block_size_in_fill_lp{1'b1}};
             data_mem_pkt_v_o = 1'b1;
 
-            state_n = data_mem_pkt_yumi_i ? e_bclean_writeback_req : state_r;
+            // As in e_uc_writeback_evict: the bit goes with the write-back, a later store sets it again
+            stat_mem_pkt_cast_o.opcode = e_cache_stat_mem_clear_dirty;
+            stat_mem_pkt_cast_o.index  = cache_req_r.addr[block_offset_width_lp+:index_width_lp];
+            stat_mem_pkt_cast_o.way_id = cache_req_metadata.hit_or_repl_way;
+            stat_mem_pkt_v_o = cache_req_metadata.dirty;
+
+            state_n = (data_mem_pkt_yumi_i & (~stat_mem_pkt_v_o | stat_mem_pkt_yumi_i)) ? e_bclean_writeback_req : state_r;
           end
 
         e_bclean_writeback_req:
