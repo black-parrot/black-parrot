@@ -423,7 +423,8 @@ module bp_fe_icache
      );
 
   assign data_o = final_data_tv;
-  assign hit_v_o   = is_ready & v_tv_r & decode_tv_r.fetch_op & ~spec_tv_r &  hit_v_tv;
+  // Speculative fetches can also hit, because hits do not send requests
+  assign hit_v_o   = is_ready & v_tv_r & decode_tv_r.fetch_op &  hit_v_tv;
   assign miss_v_o  = is_ready & v_tv_r & decode_tv_r.fetch_op &  spec_tv_r & ~hit_v_tv;
   assign fence_v_o = is_ready & v_tv_r & decode_tv_r.inval_op & snoop_tv_r;
 
