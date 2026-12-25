@@ -36,6 +36,7 @@ module bp_be_csr
    , input                                   s_external_irq_i
    , output logic                            irq_pending_o
    , output logic                            irq_waiting_o
+   , output logic                            seip_o
 
    // The final commit packet
    , output logic [commit_pkt_width_lp-1:0]  commit_pkt_o
@@ -849,6 +850,9 @@ module bp_be_csr
       ,`CSR_ADDR_FCSR : csr_r_data_o = csr_data_lo | fflags_acc_i;
       default: csr_r_data_o = csr_data_lo;
     endcase
+
+  // The software bit alone, for instructions that modify MIP
+  assign seip_o = mip_lo.seip;
 
   assign commit_pkt_cast_o.npc_w_v           = |{retire_pkt_cast_i.special, retire_pkt_cast_i.exception};
   assign commit_pkt_cast_o.queue_v           = retire_pkt_cast_i.queue_v & ~|retire_pkt_cast_i.exception;

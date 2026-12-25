@@ -82,6 +82,7 @@ module bp_be_pipe_sys
 
   bp_be_retire_pkt_s retire_pkt;
   logic [dword_width_gp-1:0] csr_data_lo;
+  logic seip_lo;
   wire [4:0] fflags_acc_li = iwb_pkt_cast_i.fflags | fwb_pkt_cast_i.fflags;
   bp_be_csr
    #(.bp_params_p(bp_params_p))
@@ -106,6 +107,7 @@ module bp_be_pipe_sys
      ,.s_external_irq_i(s_external_irq_i)
      ,.irq_pending_o(irq_pending_o)
      ,.irq_waiting_o(irq_waiting_o)
+     ,.seip_o(seip_lo)
 
      ,.retire_pkt_i(retire_pkt)
      ,.commit_pkt_o(commit_pkt_cast_o)
@@ -152,17 +154,23 @@ module bp_be_pipe_sys
       retire_spec_w_r  <= retire_nspec_w_r;
     end
 
+  // CSRRS and CSRRC modify the software bit of MIP.SEIP, whereas reads also include the external interrupt line
+  wire retire_mip_li = retire_instr_r.t.itype.imm12 == `CSR_ADDR_MIP;
+  wire [dword_width_gp-1:0] retire_csr_li = retire_mip_li
+    ? {retire_data_i[dword_width_gp-1:10], seip_lo, retire_data_i[8:0]}
+    : retire_data_i;
+
   // Compute input CSR data
   logic [dword_width_gp-1:0] retire_data_li;
   wire [dword_width_gp-1:0] retire_imm_li = retire_instr_r.t.fmatype.rs1_addr;
   always_comb
     unique casez ({retire_queue_v_i, retire_instr_r})
-      {1'b1, `RV64_CSRRSI}: retire_data_li =  retire_imm_li | retire_data_i;
-      {1'b1, `RV64_CSRRCI}: retire_data_li = ~retire_imm_li & retire_data_i;
+      {1'b1, `RV64_CSRRSI}: retire_data_li =  retire_imm_li | retire_csr_li;
+      {1'b1, `RV64_CSRRCI}: retire_data_li = ~retire_imm_li & retire_csr_li;
       {1'b1, `RV64_CSRRWI}: retire_data_li =  retire_imm_li;
 
-      {1'b1, `RV64_CSRRS }: retire_data_li =  retire_vaddr_r | retire_data_i;
-      {1'b1, `RV64_CSRRC }: retire_data_li = ~retire_vaddr_r & retire_data_i;
+      {1'b1, `RV64_CSRRS }: retire_data_li =  retire_vaddr_r | retire_csr_li;
+      {1'b1, `RV64_CSRRC }: retire_data_li = ~retire_vaddr_r & retire_csr_li;
       {1'b1, `RV64_CSRRW }: retire_data_li =  retire_vaddr_r;
       default             : retire_data_li = retire_data_i;
     endcase
