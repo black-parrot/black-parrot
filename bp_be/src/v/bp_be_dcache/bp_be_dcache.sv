@@ -1048,7 +1048,7 @@ module bp_be_dcache
   logic [assoc_p-1:0] dirty_mask_lo;
   if (features_p[e_cfg_writeback])
     begin : tdm
-      wire dirty_mask_v_li = stat_mem_slow_write || (v_tv_r & decode_tv_r.store_op);
+      wire dirty_mask_v_li = stat_mem_slow_write || (v_tv_r & (decode_tv_r.store_op | decode_tv_r.lr_op));
       wire [lg_assoc_lp-1:0] dirty_mask_way_li = v_tv_r ? store_hit_way_tv : stat_mem_pkt_cast_i.way_id;
       bsg_decode_with_v
        #(.num_out_p(assoc_p))
