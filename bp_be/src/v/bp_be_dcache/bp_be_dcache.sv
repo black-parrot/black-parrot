@@ -1233,10 +1233,13 @@ module bp_be_dcache
          );
 
       assign snoop_v = fill_restart_tv;
+      // The tag and the dirty bit of the block are final only after the fill, so cache block operations wait for it
+      wire block_hazard = decode_tl_r.binval_op | decode_tl_r.bclean_op;
       assign fill_hazard = !is_ready & v_tl_r
-        & |(fill_index == index_tl)
-        & |(fill_hit_r & load_hit_tl)
-        & |(fill_bank_mask_r & bank_sel_one_hot_tl);
+        & (block_hazard
+           | (|(fill_index == index_tl)
+              & |(fill_hit_r & load_hit_tl)
+              & |(fill_bank_mask_r & bank_sel_one_hot_tl)));
     end
   else
     begin : nhum
