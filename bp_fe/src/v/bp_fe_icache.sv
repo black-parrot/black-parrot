@@ -314,12 +314,15 @@ module bp_fe_icache
   logic                                  snoop_tv_r;
   logic [assoc_p-1:0][bank_width_lp-1:0] ld_data_tv_r;
 
+  // Nothing repeats an invalidation, so a flush must not remove it from TV
+  wire tv_flush = tv_flush_i & ~(v_tv_r & decode_tv_r.inval_op & ~snoop_tv_r);
+
   assign tv_we = v_tv_r ? yumi_i : is_ready;
   bsg_dff_reset_en
    #(.width_p(1))
    v_tv_reg
     (.clk_i(clk_i)
-     ,.reset_i(reset_i | tv_flush_i)
+     ,.reset_i(reset_i | tv_flush)
      ,.en_i(tv_we)
      ,.data_i(v_tl_r)
      ,.data_o(v_tv_r)
@@ -472,7 +475,7 @@ module bp_fe_icache
   wire uncached_req = decode_tv_r.fetch_op & ~snoop_tv_r & ~hit_v_tv &  uncached_tv_r & ~spec_tv_r;
   wire inval_req    = decode_tv_r.inval_op & ~snoop_tv_r;
 
-  assign cache_req_v_o = is_ready & v_tv_r & |{uncached_req, cached_req, inval_req} & ~tv_flush_i;
+  assign cache_req_v_o = is_ready & v_tv_r & |{uncached_req, cached_req, inval_req} & ~tv_flush;
   assign cache_req_cast_o =
    '{addr     : paddr_tv_r
      ,size    : bp_cache_req_size_e'(cached_req ? block_req_size : uncached_req_size)
