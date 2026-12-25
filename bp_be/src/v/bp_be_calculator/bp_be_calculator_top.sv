@@ -127,10 +127,10 @@ module bp_be_calculator_top
   logic [dpath_width_gp-1:0] pipe_int_early_data_lo, pipe_int_catchup_data_lo, pipe_aux_data_lo, pipe_mem_early_data_lo, pipe_mem_final_data_lo, pipe_sys_data_lo, pipe_mul_data_lo, pipe_fma_data_lo;
   rv64_fflags_s pipe_aux_fflags_lo, pipe_fma_fflags_lo;
 
-  logic [vaddr_width_p-1:0] pipe_int_early_npc_lo;
+  logic [pc_width_lp-1:0] pipe_int_early_npc_lo;
   logic pipe_int_early_branch_lo, pipe_int_early_btaken_lo;
 
-  logic [vaddr_width_p-1:0] pipe_int_catchup_npc_lo;
+  logic [pc_width_lp-1:0] pipe_int_catchup_npc_lo;
   logic pipe_int_catchup_branch_lo, pipe_int_catchup_btaken_lo;
 
   bp_be_wb_pkt_s pipe_mem_late_wb_pkt;

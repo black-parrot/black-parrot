@@ -112,7 +112,7 @@ module bp_be_pipe_mem
   assign reservation = reservation_i;
   assign decode = reservation.decode;
   assign instr = reservation.instr;
-  wire [vaddr_width_p-1:0] pc   = reservation.pc;
+  wire [pc_width_lp-1:0] pc  = reservation.pc;
   wire [dword_width_gp-1:0] rs1 = reservation.isrc1;
   wire [dword_width_gp-1:0] rs2 = reservation.isrc2;
   wire [dword_width_gp-1:0] imm = reservation.isrc3;

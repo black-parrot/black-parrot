@@ -164,7 +164,7 @@ module bp_be_nonsynth_cosim
   wire [reg_addr_width_gp-1:0] step_rd_addr = comp_pkt_lo.rd_addr;
   wire [dword_width_gp-1:0] step_wdata = commit_ird_pending ? ird_raw_lo : frd_raw_lo;
   wire [1:0] step_priv_mode = trans_info_lo.priv_mode;
-  wire [vaddr_width_p-1:0] step_npc = commit_pkt_lo.npc;
+  wire [dword_width_gp-1:0] step_npc = $signed(commit_pkt_lo.npc);
   wire step_debug = commit_v_lo & decode_info_lo.debug_mode;
   wire [dword_width_gp-1:0] step_status = status_lo;
   wire [dword_width_gp-1:0] step_cause = cause_lo;

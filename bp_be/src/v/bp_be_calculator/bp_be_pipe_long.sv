@@ -38,7 +38,7 @@ module bp_be_pipe_long
   assign reservation = reservation_i;
   assign decode = reservation.decode;
   assign instr  = reservation.instr;
-  wire [vaddr_width_p-1:0] pc  = reservation.pc;
+  wire [pc_width_lp-1:0] pc  = reservation.pc;
   wire [dp_rec_width_gp-1:0] frs1 = reservation.fsrc1;
   wire [dp_rec_width_gp-1:0] frs2 = reservation.fsrc2;
   wire [dp_rec_width_gp-1:0] frs3 = reservation.fsrc3;
