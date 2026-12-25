@@ -1033,10 +1033,12 @@ module bp_be_dcache
     & ~stat_mem_fast_write
     & ~(wbuf_snoop_match_lo & (stat_mem_pkt_cast_i.opcode == e_cache_stat_mem_read));
 
+  // cbo.inval without a request drops the block here, all other cache block operations leave this to the engine
+  wire stat_mem_fast_clear = decode_tv_r.binval_op & ~(blocking_req | nonblocking_req);
   logic [`BSG_SAFE_MINUS(assoc_p, 2):0] lru_decode_data_lo;
   logic [`BSG_SAFE_MINUS(assoc_p, 2):0] lru_decode_mask_lo;
   wire [lg_assoc_lp-1:0] lru_decode_way_li =
-    v_tv_r ? decode_tv_r.store_op ? store_hit_way_tv : load_hit_way_tv : stat_mem_pkt_cast_i.way_id;
+    stat_mem_fast_write ? decode_tv_r.store_op ? store_hit_way_tv : load_hit_way_tv : stat_mem_pkt_cast_i.way_id;
   bsg_lru_pseudo_tree_decode
    #(.ways_p(assoc_p))
    lru_decode
@@ -1048,8 +1050,8 @@ module bp_be_dcache
   logic [assoc_p-1:0] dirty_mask_lo;
   if (features_p[e_cfg_writeback])
     begin : tdm
-      wire dirty_mask_v_li = stat_mem_slow_write || (v_tv_r & decode_tv_r.store_op);
-      wire [lg_assoc_lp-1:0] dirty_mask_way_li = v_tv_r ? store_hit_way_tv : stat_mem_pkt_cast_i.way_id;
+      wire dirty_mask_v_li = stat_mem_slow_write || (v_tv_r & (decode_tv_r.store_op | stat_mem_fast_clear));
+      wire [lg_assoc_lp-1:0] dirty_mask_way_li = lru_decode_way_li;
       bsg_decode_with_v
        #(.num_out_p(assoc_p))
        dirty_mask_decode
@@ -1066,7 +1068,7 @@ module bp_be_dcache
     end
 
   always_comb
-    case ({v_tv_r, stat_mem_pkt_cast_i.opcode})
+    case ({stat_mem_fast_write, stat_mem_pkt_cast_i.opcode})
       {1'b0, e_cache_stat_mem_set_clear}:
         begin
           stat_mem_data_li = '0;
@@ -1077,9 +1079,9 @@ module bp_be_dcache
           stat_mem_data_li = '0;
           stat_mem_mask_li = '{lru: '0, dirty: dirty_mask_lo};
         end
-      default : // v_tv_r
+      default : // stat_mem_fast_write
         begin
-          stat_mem_data_li = '{lru: lru_decode_data_lo, dirty: '1};
+          stat_mem_data_li = '{lru: lru_decode_data_lo, dirty: {assoc_p{~stat_mem_fast_clear}}};
           stat_mem_mask_li = '{lru: lru_decode_mask_lo, dirty: dirty_mask_lo};
         end
     endcase
