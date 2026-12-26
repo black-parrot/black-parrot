@@ -144,9 +144,11 @@ module bp_be_director
 
   assign suppress_iss_o = !is_run || cmd_full_r_lo || commit_pkt_cast_i.npc_w_v;
   assign clear_iss_o    = is_cmd_fence & cmd_empty_r_lo;
-  assign resume_o       = (is_freeze & ~freeze_li)
-                          || (is_wait & irq_waiting_i)
-                          || (is_fencei & ~mem_busy_i);
+  assign resume_o       = ~cmd_full_r_lo
+                          && ((is_freeze & ~freeze_li)
+                              || (is_wait & irq_waiting_i)
+                              || (is_fencei & ~mem_busy_i)
+                              );
 
   always_comb
     begin

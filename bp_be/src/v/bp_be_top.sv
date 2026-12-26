@@ -170,7 +170,7 @@ module bp_be_top
      ,.expected_npc_i(expected_npc_lo)
      ,.hazard_v_i(hazard_v)
      ,.ispec_v_i(ispec_v)
-     ,.irq_pending_i(irq_pending_lo)
+     ,.irq_pending_i(irq_pending_lo & ~cmd_full_r_lo)
      ,.ordered_v_i(ordered_v)
 
      ,.fe_queue_i(fe_queue_i)
