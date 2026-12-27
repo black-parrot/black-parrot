@@ -1109,7 +1109,7 @@ module bp_be_dcache
       logic load_reserved_v_r;
 
       // Set reservation on successful LR, without a cache miss or upgrade request
-      wire set_reservation = v_tv_r & decode_tv_r.lr_op & store_hit_tv & ~snoop_tv_r;
+      wire set_reservation = v_tv_r & decode_tv_r.lr_op & store_hit_tv;
       // All SCs clear the reservation (regardless of success)
       // Invalidates from other harts which match the reservation address clear the reservation
       // Also invalidate on trap
@@ -1238,8 +1238,9 @@ module bp_be_dcache
          );
 
       assign snoop_v = fill_restart_tv;
-      // The tag and the dirty bit of the block are final only after the fill, so cache block operations wait for it
-      wire block_hazard = decode_tl_r.binval_op | decode_tl_r.bclean_op;
+      // The tag, dirty bit and reservation of the block are final only after the fill, so cache block
+      //   operations and LR/SC wait for it (#1360: an SC must not overtake an LR that missed)
+      wire block_hazard = decode_tl_r.binval_op | decode_tl_r.bclean_op | decode_tl_r.lr_op | decode_tl_r.sc_op;
       assign fill_hazard = !is_ready & v_tl_r
         & (block_hazard
            | (|(fill_index == index_tl)
