@@ -189,7 +189,8 @@ module bp_core
       wire is_cfg_fwd      = is_local & (device_fwd_li == cfg_dev_gp);
       wire is_clint_fwd    = is_local & (device_fwd_li == clint_dev_gp);
 
-      wire is_l2s_fwd      = ~is_local;
+      wire is_cache_fwd    = is_local & (device_fwd_li >= cache_dev_gp) & (device_fwd_li < cache_dev_gp + l2_slices_p);
+      wire is_l2s_fwd      = is_cache_fwd | ~is_local;
       wire is_loopback_fwd = is_local & ~is_cfg_fwd & ~is_clint_fwd & ~is_l2s_fwd;
 
       localparam lg_l2_slices_lp = `BSG_SAFE_CLOG2(l2_slices_p);
@@ -198,7 +199,7 @@ module bp_core
        #(.bp_params_p(bp_params_p))
        slice_select
         (.paddr_i(local_addr)
-         ,.data_i()
+         ,.data_i(proc_fwd_data_lo[i])
 
          ,.dram_o()
          ,.daddr_o()
