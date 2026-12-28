@@ -111,8 +111,11 @@ module bp_sacc_vdp
   wire [paddr_width_p-1:0] spm_external_addr = addr_lo;
 
   // SPM
+  // External accesses go first. bp_me_bedrock_register never issues them back to back, so the
+  //   accelerator waits at most one cycle per access
+  wire spm_external_v_li = spm_external_r_v_li | spm_external_w_v_li;
   wire [paddr_width_p-1:0] spm_selected_addr =
-    (spm_external_r_v_li | spm_external_w_v_li) ? spm_external_addr : spm_internal_addr;
+    spm_external_v_li ? spm_external_addr : spm_internal_addr;
   wire [`BSG_SAFE_CLOG2(20)-1:0] spm_addr_li = spm_selected_addr >> 3;
   wire [63:0] spm_data_li = spm_external_w_v_li ? data_lo : vdp_result;
   bsg_mem_1rw_sync
@@ -203,9 +206,9 @@ module bp_sacc_vdp
           end
         e_fetch_vec1:
           begin
-            spm_internal_r_v_li = '1;
+            spm_internal_r_v_li = ~spm_external_v_li;
             spm_internal_addr = (input_a_ptr+len_a_cnt*8);
-            state_n = e_wb_vec1;
+            state_n = spm_external_v_li ? state_r : e_wb_vec1;
           end
         e_wb_vec1:
           begin
@@ -215,9 +218,9 @@ module bp_sacc_vdp
         e_fetch_vec2:
           begin
             second_operand = 1'b1;
-            spm_internal_r_v_li = '1;
+            spm_internal_r_v_li = ~spm_external_v_li;
             spm_internal_addr = (input_b_ptr+len_b_cnt*8);
-            state_n = e_wb_vec2;
+            state_n = spm_external_v_li ? state_r : e_wb_vec2;
           end
         e_wb_vec2:
           begin
@@ -227,9 +230,9 @@ module bp_sacc_vdp
           end
         e_wb_result:
           begin
-            spm_internal_w_v_li = '1;
+            spm_internal_w_v_li = ~spm_external_v_li;
             spm_internal_addr = res_ptr;
-            state_n = e_wait;
+            state_n = spm_external_v_li ? state_r : e_wait;
           end
       endcase
     end
