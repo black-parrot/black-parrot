@@ -39,7 +39,7 @@ module bp_mmu
    , input                                            r_instr_i
    , input                                            r_load_i
    , input                                            r_store_i
-   , input [dword_width_gp-1:0]                       r_eaddr_i
+   , input [eaddr_width_p-1:0]                        r_eaddr_i
    , input [1:0]                                      r_size_i
    , input                                            r_cbo_i
    , input                                            r_ptw_i
@@ -77,7 +77,7 @@ module bp_mmu
 
   logic r_instr_r, r_load_r, r_store_r, r_cbo_r, r_ptw_r, r_misaligned_r, trans_r;
   logic [etag_width_p-1:0] r_etag_r;
-  wire [etag_width_p-1:0] r_etag_li = r_eaddr_i[dword_width_gp-1-:etag_width_p];
+  wire [etag_width_p-1:0] r_etag_li = r_eaddr_i[eaddr_width_p-1-:etag_width_p];
   wire trans_li = trans_en_i & ~r_ptw_i;
   bsg_dff_reset_en
    #(.width_p(7+etag_width_p))
