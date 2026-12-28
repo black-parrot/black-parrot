@@ -169,12 +169,20 @@ module bp_sacc_vdp
       default: csr_data_lo = operation;
     endcase
 
-  logic spm_r_v_r;
-  always_ff @(posedge clk_i)
-    begin
-      spm_r_v_r <= spm_external_r_v_li | spm_internal_r_v_li;
-    end
-  assign data_li = spm_r_v_r ? spm_data_lo : csr_data_lo;
+  // The accelerator also reads the SPM, so hold the data of an external read until its reply leaves
+  logic [dword_width_gp-1:0] spm_external_data_lo;
+  bsg_dff_sync_read
+   #(.width_p(dword_width_gp), .bypass_p(1))
+   spm_external_data_reg
+    (.clk_i(clk_i)
+     ,.reset_i(reset_i)
+
+     ,.v_n_i(spm_external_r_v_li)
+     ,.data_i(spm_data_lo)
+
+     ,.data_o(spm_external_data_lo)
+     );
+  assign data_li = (global_addr_lo.hio == 1) ? spm_external_data_lo : csr_data_lo;
 
   always_comb
     begin
