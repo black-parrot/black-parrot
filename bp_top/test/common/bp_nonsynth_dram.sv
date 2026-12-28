@@ -88,7 +88,7 @@ module bp_nonsynth_dram
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
      ,.clear_i(clear_li)
-     ,.up_i(up_li)
+     ,.up_i(up_li & (dma_burst_len_p > 1))
      ,.count_o(count_lo)
      );
 
@@ -98,7 +98,7 @@ module bp_nonsynth_dram
   logic [`BSG_SAFE_CLOG2(mem_size_p)-1:0] mem_raddr, mem_waddr;
   logic mem_write, mem_read;
   wire [dma_addr_width_p-1:0] base_addr = {
-      dma_pkt_lo.addr[dma_addr_width_p-1:word_offset_lp+count_width_lp],
+      dma_pkt_lo.addr[dma_addr_width_p-1:word_offset_lp+$clog2(dma_burst_len_p)],
       {dma_burst_len_p>1{count_lo}},
       {word_offset_lp{1'b0}}
       };
