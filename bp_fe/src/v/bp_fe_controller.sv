@@ -182,11 +182,9 @@ module bp_fe_controller
      ,.data_i({itlb_miss_tl_i, instr_page_fault_tl_i, instr_access_fault_tl_i})
      ,.data_o({itlb_miss_tv_r, instr_page_fault_tv_r, instr_access_fault_tv_r})
      );
-  // A 32-bit instruction at the last halfword of the lower half (0x3f_ffff_fffe
-  //   for Sv39) has its second half where no FE PC reaches: fault on it, a page
+  // Fault on the second half of a 32-bit instruction at straddle_pc_gp, a page
   //   fault with translation and an access fault without
-  wire fetch_straddle_v = fetch_partial_i & (&fetch_instr_i[0+:2])
-                          & (fetch_pc_i == {1'b0, {(vaddr_width_p-2){1'b1}}, 1'b0});
+  wire fetch_straddle_v = fetch_partial_i & (&fetch_instr_i[0+:2]) & (fetch_pc_i == straddle_pc_gp);
   wire if2_exception_v = |{itlb_miss_tv_r, instr_page_fault_tv_r, instr_access_fault_tv_r, icache_miss_tv_i, fetch_straddle_v};
 
   wire fetch_instr_v     = is_run && fe_queue_ready_and_i && fetch_v_i && (fetch_count_i > '0) && !fetch_straddle_v;
