@@ -98,7 +98,7 @@ module bp_be_top
 
   bp_be_issue_pkt_s issue_pkt;
   logic [pc_addr_width_p-1:0] expected_npc_lo;
-  logic npc_wide_lo, npc_mismatch_lo, poison_isd_lo, clear_iss_lo, suppress_iss_lo, resume_lo;
+  logic npc_wide_lo, poison_isd_lo, clear_iss_lo, suppress_iss_lo, resume_lo;
 
   logic cmd_full_n_lo, cmd_full_r_lo, cmd_empty_n_lo, cmd_empty_r_lo;
   logic mem_ordered_lo, mem_busy_lo, idiv_busy_lo, fdiv_busy_lo;
