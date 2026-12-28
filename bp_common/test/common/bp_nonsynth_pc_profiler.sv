@@ -28,6 +28,7 @@ module bp_be_nonsynth_pc_profiler
   bp_be_commit_pkt_s commit_pkt_cast_i;
   assign commit_pkt_cast_i = commit_pkt;
 
+  // int keys keep pc[31:0], so PCs above 4 GB alias
   int histogram [int];
 
   int file;
