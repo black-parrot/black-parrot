@@ -32,5 +32,19 @@
       logic [ghist_width_mp-1:0]                  ghist;                                          \
     }  bp_fe_branch_metadata_fwd_s
 
+  // Clients need only use this macro to declare all parameterized FE structs
+  `define declare_bp_fe_if(vaddr_width_mp, ras_idx_width_mp, btb_tag_width_mp, btb_idx_width_mp, bht_idx_width_mp, ghist_width_mp, bht_row_els_mp) \
+    `declare_bp_fe_branch_metadata_fwd_s(ras_idx_width_mp, btb_tag_width_mp, btb_idx_width_mp, bht_idx_width_mp, ghist_width_mp, bht_row_els_mp); \
+    `declare_bp_fe_icache_pkt_s(vaddr_width_mp)
+
+  `define declare_bp_fe_if_widths(vaddr_width_mp, ras_idx_width_mp, btb_tag_width_mp, btb_idx_width_mp, bht_idx_width_mp, ghist_width_mp, bht_row_els_mp) \
+    , localparam icache_pkt_width_lp = `bp_fe_icache_pkt_width(vaddr_width_mp) \
+    , localparam straddle_pc_lp = `bp_fe_straddle_pc(vaddr_width_mp)
+
+  // Last halfword of the lower half of the PC range: a 32-bit instruction here
+  //   has its second half where no FE PC reaches
+  `define bp_fe_straddle_pc(vaddr_width_mp) \
+    {1'b0, {(vaddr_width_mp-2){1'b1}}, 1'b0}
+
 `endif
 

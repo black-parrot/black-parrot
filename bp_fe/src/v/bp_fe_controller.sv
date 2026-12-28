@@ -12,9 +12,9 @@ module bp_fe_controller
  #(parameter bp_params_e bp_params_p = e_bp_default_cfg
    `declare_bp_proc_params(bp_params_p)
    `declare_bp_core_if_widths(vaddr_width_p, paddr_width_p, asid_width_p, branch_metadata_fwd_width_p)
+   `declare_bp_fe_if_widths(vaddr_width_p, ras_idx_width_p, btb_tag_width_p, btb_idx_width_p, bht_idx_width_p, ghist_width_p, bht_row_els_p)
 
    , localparam pte_leaf_width_lp = `bp_pte_leaf_width(paddr_width_p)
-   , localparam icache_pkt_width_lp = `bp_fe_icache_pkt_width(vaddr_width_p)
    )
   (input                                              clk_i
    , input                                            reset_i
@@ -88,7 +88,7 @@ module bp_fe_controller
    );
 
   `declare_bp_core_if(vaddr_width_p, paddr_width_p, asid_width_p, branch_metadata_fwd_width_p);
-  `declare_bp_fe_icache_pkt_s(vaddr_width_p);
+  `declare_bp_fe_if(vaddr_width_p, ras_idx_width_p, btb_tag_width_p, btb_idx_width_p, bht_idx_width_p, ghist_width_p, bht_row_els_p);
   `bp_cast_i(bp_fe_cmd_s, fe_cmd);
   `bp_cast_o(bp_fe_queue_s, fe_queue);
   `bp_cast_o(bp_fe_icache_pkt_s, icache_pkt);
@@ -182,9 +182,9 @@ module bp_fe_controller
      ,.data_i({itlb_miss_tl_i, instr_page_fault_tl_i, instr_access_fault_tl_i})
      ,.data_o({itlb_miss_tv_r, instr_page_fault_tv_r, instr_access_fault_tv_r})
      );
-  // Fault on the second half of a 32-bit instruction at straddle_pc_gp, a page
+  // Fault on the second half of a 32-bit instruction at straddle_pc_lp, a page
   //   fault with translation and an access fault without
-  wire fetch_straddle_v = fetch_partial_i & (&fetch_instr_i[0+:2]) & (fetch_pc_i == straddle_pc_gp);
+  wire fetch_straddle_v = fetch_partial_i & (&fetch_instr_i[0+:2]) & (fetch_pc_i == straddle_pc_lp);
   wire if2_exception_v = |{itlb_miss_tv_r, instr_page_fault_tv_r, instr_access_fault_tv_r, icache_miss_tv_i, fetch_straddle_v};
 
   wire fetch_instr_v     = is_run && fe_queue_ready_and_i && fetch_v_i && (fetch_count_i > '0) && !fetch_straddle_v;
