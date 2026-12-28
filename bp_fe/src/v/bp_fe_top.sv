@@ -414,6 +414,7 @@ module bp_fe_top
      ,.fetch_instr_i(fetch_instr_lo)
      ,.fetch_br_metadata_fwd_i(fetch_br_metadata_fwd_lo)
      ,.fetch_partial_i(fetch_partial_lo)
+     ,.translation_en_i(shadow_translation_en_r)
      ,.fetch_count_i(fetch_count_lo)
      ,.fetch_yumi_o(fetch_yumi_li)
 

@@ -65,6 +65,7 @@ module bp_fe_controller
    , input [fetch_width_p-1:0]                        fetch_instr_i
    , input [fetch_ptr_p-1:0]                          fetch_count_i
    , input                                            fetch_partial_i
+   , input                                            translation_en_i
    , input [branch_metadata_fwd_width_p-1:0]          fetch_br_metadata_fwd_i
    , output logic                                     fetch_yumi_o
 
@@ -181,9 +182,14 @@ module bp_fe_controller
      ,.data_i({itlb_miss_tl_i, instr_page_fault_tl_i, instr_access_fault_tl_i})
      ,.data_o({itlb_miss_tv_r, instr_page_fault_tv_r, instr_access_fault_tv_r})
      );
-  wire if2_exception_v = |{itlb_miss_tv_r, instr_page_fault_tv_r, instr_access_fault_tv_r, icache_miss_tv_i};
+  // A 32-bit instruction at the last halfword of the lower half (0x3f_ffff_fffe
+  //   for Sv39) has its second half where no FE PC reaches: fault on it, a page
+  //   fault with translation and an access fault without
+  wire fetch_straddle_v = fetch_partial_i & (&fetch_instr_i[0+:2])
+                          & (fetch_pc_i == {1'b0, {(vaddr_width_p-2){1'b1}}, 1'b0});
+  wire if2_exception_v = |{itlb_miss_tv_r, instr_page_fault_tv_r, instr_access_fault_tv_r, icache_miss_tv_i, fetch_straddle_v};
 
-  wire fetch_instr_v     = is_run && fe_queue_ready_and_i && fetch_v_i && (fetch_count_i > '0);
+  wire fetch_instr_v     = is_run && fe_queue_ready_and_i && fetch_v_i && (fetch_count_i > '0) && !fetch_straddle_v;
   wire fetch_exception_v = is_run && fe_queue_ready_and_i && if2_exception_v && ~fetch_instr_v;
 
   assign fetch_yumi_o    = is_run && fe_queue_ready_and_i && fetch_v_i;
@@ -196,13 +202,15 @@ module bp_fe_controller
       fe_queue_cast_o.instr = fetch_instr_i;
       fe_queue_cast_o.msg_type = fetch_instr_v
                                  ? e_instr_fetch
-                                 : itlb_miss_tv_r
-                                   ? e_itlb_miss
-                                   : instr_page_fault_tv_r
-                                     ? e_instr_page_fault
-                                     : instr_access_fault_tv_r
-                                       ? e_instr_access_fault
-                                       : e_icache_miss;
+                                 : fetch_straddle_v
+                                   ? (translation_en_i ? e_instr_page_fault : e_instr_access_fault)
+                                   : itlb_miss_tv_r
+                                     ? e_itlb_miss
+                                     : instr_page_fault_tv_r
+                                       ? e_instr_page_fault
+                                       : instr_access_fault_tv_r
+                                         ? e_instr_access_fault
+                                         : e_icache_miss;
       fe_queue_cast_o.branch_metadata_fwd = fetch_br_metadata_fwd_i;
       fe_queue_cast_o.count = fetch_instr_v ? fetch_count_i : fetch_partial_i;
     end
