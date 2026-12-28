@@ -192,12 +192,13 @@ extern "C" void* cosim_init(int ncpus, int memsize, int pmps, const char* prog_n
 }
 
 // CSRs whose values Spike can't predict (counters, pending interrupts) or that
-// identify the implementation: a read of one takes BlackParrot's value
+// depend on BlackParrot's implementation and configuration (misa and the IDs):
+// a read of one takes BlackParrot's value
 static bool csr_is_nondeterministic(int csr) {
     return (csr >= CSR_CYCLE && csr <= CSR_HPMCOUNTER31)
         || (csr >= CSR_MCYCLE && csr <= CSR_MHPMCOUNTER31)
         || csr == CSR_MIP || csr == CSR_SIP
-        || csr == CSR_MVENDORID || csr == CSR_MARCHID || csr == CSR_MIMPID;
+        || csr == CSR_MISA || csr == CSR_MVENDORID || csr == CSR_MARCHID || csr == CSR_MIMPID;
 }
 
 extern "C" int cosim_step(sim_t *sim_pointer,
