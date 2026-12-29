@@ -11,18 +11,9 @@
  *   read/write which is compatible (although suboptimal) for asynchronous
  *   registers.
  *
- *   Registers are dword-aligned and support 64-bit and naturally aligned 32-bit
- *   accesses. A 32-bit read returns the addressed word. A write smaller than a
- *   dword is a read-modify-write: r_v_o reads the register, then w_v_o writes it
- *   on the next cycle with the addressed word replaced, so data_o is always a
- *   full register value. This relies on write data being replicated across the
- *   dword. Memories narrower than a dword must replicate their read data and
- *   select their write data with addr_o.
- *
- *   With amo_support_p, 32 and 64-bit atomics read the register like a load and
- *   write the result when the response is accepted, so the register must hold its
- *   read data until then. There is one LR reservation, on the last LR's address,
- *   which any write, AMO or SC clears. Otherwise, atomics are treated as reads.
+ *   Registers are dwords, and support 64-bit and aligned 32-bit accesses. They are
+ *   written as the response is accepted. By then the old value is available, for a
+ *   32-bit write to keep the other word, or for an AMO to operate on and respond with.
  *
  */
 
@@ -45,7 +36,7 @@ module bp_me_bedrock_register
    , parameter reg_size_width_p = `BSG_WIDTH(`BSG_SAFE_CLOG2(reg_data_width_p/8))
    // The number of registers to control
    , parameter els_p = 1
-   // Whether to perform atomics, or treat them as reads
+   // Whether to perform AMOs. LR/SC are not supported
    , parameter amo_support_p = 0
 
    // We would like to use unpacked here, but Verilator 4.202 does not support it
@@ -107,23 +98,23 @@ module bp_me_bedrock_register
      ,.yumi_i(mem_fwd_yumi_li)
      );
 
-  logic v_r, rmw_r;
+  logic v_r;
   wire wr_not_rd = mem_fwd_header_li.msg_type == e_bedrock_mem_wr;
-  wire rd_not_wr = mem_fwd_header_li.msg_type == e_bedrock_mem_rd;
-  // Writes smaller than a register spend a cycle reading it first
-  wire partial_not_full = mem_fwd_header_li.size < e_bedrock_msg_size_8;
-  wire rmw_n = mem_fwd_v_li & ~v_r & ~rmw_r & wr_not_rd & partial_not_full;
-  wire v_n = mem_fwd_v_li & ~v_r & ~rmw_n;
+  // AMOs without a destination register are sent as writes
+  wire amo_not_rd = amo_support_p && (mem_fwd_header_li.subop != e_bedrock_store)
+                    && (mem_fwd_header_li.msg_type inside {e_bedrock_mem_wr, e_bedrock_mem_amo});
+  wire word_not_dword = mem_fwd_header_li.size < e_bedrock_msg_size_8;
+  wire v_n = mem_fwd_v_li & ~v_r;
   logic [els_p-1:0] r_v_r;
   bsg_dff_reset_set_clear
-   #(.width_p(2+els_p), .clear_over_set_p(1))
+   #(.width_p(1+els_p), .clear_over_set_p(1))
    v_reg
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
      // We also track reads which don't match to prevent deadlock
-     ,.set_i({v_n, rmw_n, r_v_o})
-     ,.clear_i({(els_p+2){mem_fwd_yumi_li}})
-     ,.data_o({v_r, rmw_r, r_v_r})
+     ,.set_i({v_n, r_v_o})
+     ,.clear_i({(els_p+1){mem_fwd_yumi_li}})
+     ,.data_o({v_r, r_v_r})
      );
 
   logic [reg_data_width_p-1:0] rdata_lo;
@@ -136,99 +127,49 @@ module bp_me_bedrock_register
      );
 
   logic [els_p-1:0] addr_match;
-  wire reg_write = v_n &  wr_not_rd;
-  wire reg_read  = rmw_n | (v_n & ~wr_not_rd);
+  wire reg_write = mem_fwd_yumi_li & (wr_not_rd | amo_not_rd);
+  wire reg_read  = mem_fwd_v_li & ~v_r & (~wr_not_rd | amo_not_rd | word_not_dword);
   wire [reg_addr_width_p-1:0] reg_addr = mem_fwd_header_li.addr;
   wire [reg_size_width_p-1:0] reg_size = mem_fwd_header_li.size;
-  // Either word of a register matches its base address
-  localparam reg_offset_width_lp = `BSG_SAFE_CLOG2(reg_data_width_p/8);
-  wire [reg_addr_width_p-1:0] dword_addr =
-    {reg_addr[reg_addr_width_p-1:reg_offset_width_lp], reg_offset_width_lp'(0)};
   for (genvar i = 0; i < els_p; i++)
     begin : abcd
-        assign addr_match[i] = (dword_addr inside {base_addr_p[i]});
+        assign addr_match[i] = ({reg_addr[reg_addr_width_p-1:3], 3'b0} inside {base_addr_p[i]});
     end
 
-  localparam reg_words_lp = reg_data_width_p/word_width_gp;
-  localparam word_offset_width_lp = `BSG_SAFE_CLOG2(word_width_gp/8);
-  wire word_sel_li = reg_addr[word_offset_width_lp];
+  // Message data is at the LSB, whichever word of the register it is for
+  wire hi_not_lo = reg_addr[2];
+  wire [reg_data_width_p-1:0] fwd_data = mem_fwd_data_li[0+:reg_data_width_p];
+  wire [reg_data_width_p-1:0] rev_data = rdata_lo >> (hi_not_lo ? word_width_gp : 0);
 
-  logic amo_w_v_lo, sc_v_lo, sc_fail_lo;
-  logic [reg_data_width_p-1:0] wdata_li;
-  if (amo_support_p)
-    begin : amo
-      wire amo_v_li = mem_fwd_header_li.msg_type == e_bedrock_mem_amo;
-      wire lr_v_li = amo_v_li & (mem_fwd_header_li.subop == e_bedrock_amolr);
-      wire sc_v_li = amo_v_li & (mem_fwd_header_li.subop == e_bedrock_amosc);
+  // Sign-extended words keep both their signed and unsigned order, so AMOs of either size
+  //   share the operators
+  wire [reg_data_width_p-1:0] amo_reg =
+    word_not_dword ? reg_data_width_p'($signed(fwd_data[0+:word_width_gp])) : fwd_data;
+  wire [reg_data_width_p-1:0] amo_mem =
+    word_not_dword ? reg_data_width_p'($signed(rev_data[0+:word_width_gp])) : rev_data;
+  logic [reg_data_width_p-1:0] amo_result;
+  always_comb
+    unique case (mem_fwd_header_li.subop)
+      e_bedrock_amoand : amo_result = amo_reg & amo_mem;
+      e_bedrock_amoor  : amo_result = amo_reg | amo_mem;
+      e_bedrock_amoxor : amo_result = amo_reg ^ amo_mem;
+      e_bedrock_amoadd : amo_result = amo_reg + amo_mem;
+      e_bedrock_amomin : amo_result = ($signed(amo_reg) < $signed(amo_mem)) ? amo_reg : amo_mem;
+      e_bedrock_amomax : amo_result = ($signed(amo_reg) > $signed(amo_mem)) ? amo_reg : amo_mem;
+      e_bedrock_amominu: amo_result = (amo_reg < amo_mem) ? amo_reg : amo_mem;
+      e_bedrock_amomaxu: amo_result = (amo_reg > amo_mem) ? amo_reg : amo_mem;
+      default          : amo_result = amo_reg;
+    endcase
 
-      logic resv_v_r;
-      logic [reg_addr_width_p-1:0] resv_addr_r;
-      bsg_dff_reset_en
-       #(.width_p(1+reg_addr_width_p))
-       resv_reg
-        (.clk_i(clk_i)
-         ,.reset_i(reset_i)
-         ,.en_i(mem_fwd_yumi_li & (amo_v_li | wr_not_rd))
-
-         ,.data_i({lr_v_li, reg_addr})
-         ,.data_o({resv_v_r, resv_addr_r})
-         );
-      wire sc_success = resv_v_r & (resv_addr_r == reg_addr);
-
-      // Shift words to the high bits, to share the operators between 32 and 64-bit atomics
-      wire [word_width_gp-1:0] mem_word = rdata_lo[word_width_gp*word_sel_li+:word_width_gp];
-      wire [word_width_gp-1:0] reg_word = mem_fwd_data_li[0+:word_width_gp];
-      wire [reg_data_width_p-1:0] amo_mem_li =
-        partial_not_full ? {mem_word, word_width_gp'(0)} : rdata_lo;
-      wire [reg_data_width_p-1:0] amo_reg_li =
-        partial_not_full ? {reg_word, word_width_gp'(0)} : mem_fwd_data_li[0+:reg_data_width_p];
-
-      logic [reg_data_width_p-1:0] alu_result;
-      always_comb
-        unique case (mem_fwd_header_li.subop)
-          e_bedrock_amosc
-          ,e_bedrock_amoswap: alu_result = amo_reg_li;
-          e_bedrock_amoand  : alu_result = amo_reg_li & amo_mem_li;
-          e_bedrock_amoor   : alu_result = amo_reg_li | amo_mem_li;
-          e_bedrock_amoxor  : alu_result = amo_reg_li ^ amo_mem_li;
-          e_bedrock_amoadd  : alu_result = amo_reg_li + amo_mem_li;
-          e_bedrock_amomin  : alu_result = ($signed(amo_reg_li) < $signed(amo_mem_li)) ? amo_reg_li : amo_mem_li;
-          e_bedrock_amomax  : alu_result = ($signed(amo_reg_li) > $signed(amo_mem_li)) ? amo_reg_li : amo_mem_li;
-          e_bedrock_amominu : alu_result = (amo_reg_li < amo_mem_li) ? amo_reg_li : amo_mem_li;
-          e_bedrock_amomaxu : alu_result = (amo_reg_li > amo_mem_li) ? amo_reg_li : amo_mem_li;
-          default           : alu_result = amo_mem_li;
-        endcase
-      wire [reg_data_width_p-1:0] amo_result =
-        partial_not_full ? {reg_words_lp{alu_result[reg_data_width_p-1-:word_width_gp]}} : alu_result;
-
-      // Write as the response is accepted, so that the response holds the old value until then
-      assign amo_w_v_lo = mem_fwd_yumi_li & amo_v_li & ~lr_v_li & (~sc_v_li | sc_success);
-      assign sc_v_lo    = sc_v_li;
-      assign sc_fail_lo = ~sc_success;
-      assign wdata_li   = amo_v_li ? amo_result : mem_fwd_data_li[0+:reg_data_width_p];
-    end
-  else
-    begin : no_amo
-      assign amo_w_v_lo = 1'b0;
-      assign sc_v_lo    = 1'b0;
-      assign sc_fail_lo = 1'b0;
-      assign wdata_li   = mem_fwd_data_li[0+:reg_data_width_p];
-    end
-
-  // Merge the addressed word of a partial write into the current register value
-  wire [reg_words_lp-1:0] word_mask_li = partial_not_full ? (reg_words_lp'(1) << word_sel_li) : '1;
-  logic [reg_data_width_p-1:0] reg_data;
-  bsg_mux_segmented
-   #(.segments_p(reg_words_lp), .segment_width_p(word_width_gp))
-   wdata_mux
-    (.data0_i(rdata_lo)
-     ,.data1_i(wdata_li)
-     ,.sel_i(word_mask_li)
-     ,.data_o(reg_data)
-     );
+  // A word write keeps the other word
+  wire [reg_data_width_p-1:0] wdata = amo_not_rd ? amo_result : fwd_data;
+  wire [reg_data_width_p-1:0] reg_data =
+    ~word_not_dword ? wdata
+    : hi_not_lo     ? {wdata[0+:word_width_gp], rdata_lo[0+:word_width_gp]}
+    :                 {rdata_lo[word_width_gp+:word_width_gp], wdata[0+:word_width_gp]};
 
   assign r_v_o = {els_p{reg_read}} & addr_match;
-  assign w_v_o = {els_p{reg_write | amo_w_v_lo}} & addr_match;
+  assign w_v_o = {els_p{reg_write}} & addr_match;
   assign addr_o = reg_addr;
   assign size_o = reg_size;
   assign data_o = reg_data;
@@ -237,18 +178,13 @@ module bp_me_bedrock_register
   assign mem_rev_v_o = v_r;
   assign mem_fwd_yumi_li = mem_rev_ready_and_i & mem_rev_v_o;
 
-  // SC returns whether it failed, in the addressed word
-  wire [reg_data_width_p-1:0] sc_data_lo = reg_data_width_p'(sc_fail_lo) << (word_width_gp*word_sel_li);
-  wire [reg_data_width_p-1:0] rev_data_lo = sc_v_lo ? sc_data_lo : rdata_lo;
-
   localparam sel_width_lp = `BSG_SAFE_CLOG2(reg_data_width_p>>3);
   localparam size_width_lp = `BSG_SAFE_CLOG2(sel_width_lp);
   bsg_bus_pack
    #(.in_width_p(reg_data_width_p), .out_width_p(bedrock_fill_width_p))
    fwd_bus_pack
-    (.data_i(rev_data_lo)
-     // Only select between words, sub-word reads come from the bottom of the word
-     ,.sel_i({word_sel_li, word_offset_width_lp'(0)})
+    (.data_i(rev_data)
+     ,.sel_i('0) // We are aligned
      ,.size_i(mem_rev_header_cast_o.size[0+:size_width_lp])
      ,.data_o(mem_rev_data_o)
      );
@@ -256,8 +192,11 @@ module bp_me_bedrock_register
   // synopsys translate_off
   always_ff @(negedge clk_i)
     begin
-      assert(reset_i !== '0 || ~mem_fwd_v_li | (v_r | ~wr_not_rd | (|w_v_o)) | (v_r | ~rd_not_wr | (|r_v_o)))
+      assert(reset_i !== '0 || ~mem_fwd_v_li || (|addr_match))
         else $error("Command to non-existent register: %x", addr_o);
+      assert(reset_i !== '0 || ~mem_fwd_v_li || ~amo_not_rd
+             || ~(mem_fwd_header_li.subop inside {e_bedrock_amolr, e_bedrock_amosc}))
+        else $error("LR/SC not supported: %x", addr_o);
     end
   // synopsys translate_on
 

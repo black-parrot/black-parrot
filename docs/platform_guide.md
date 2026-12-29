@@ -215,7 +215,7 @@ These addresses are per-tile. To access them on a tile N, prepend N to the addre
 |          | cce_ucode   | 20_8000-20_8fff | The CCE instruction RAM. Must be written before enabling cached mode in a microcoded CCE                                          |
 | CLINT    | mipi        | 30_0000         | mip (software interrupt) bit                                                                                                      |
 |          | mtimecmp    | 30_4000         | Timer compare register. When mtime > mtimecmp, a timer irq is raised in the core                                                  |
-|          | mtimesel    | 30_8000         | Timer select register. 0=core_clk, 1=core_clk/8, 2=external RTC, 3=disable                                                        |
+|          | mtimesel    | 30_8000         | Timer select register. 0=core_clk, 1=core_clk/16, 2=external RTC, 3=disable                                                       |
 |          | mtime       | 30_bff8         | A real-time counter, advanced by the clock that mtimesel selects. Writable; each tile has its own                                 |
 |          | plic        | 30_c000         | A fake PLIC implementation. Effectively a redundant implementation of mipi                                                        |
 |          | debug       | 30_d000         | A request to take a debug interrupt to cfg.npc, and switch into debug mode                                                        |

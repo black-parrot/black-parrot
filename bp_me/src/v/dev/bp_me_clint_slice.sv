@@ -91,67 +91,41 @@ module bp_me_clint_slice
      ,.data_o(mtimesel_r)
      );
 
-  // Downsampled clk_i: one rising edge every 16 cycles
-  logic clk_ds_lo;
-  bsg_counter_clock_downsample
-   #(.width_p(3))
+  // One tick every 16 cycles
+  logic ds_tick_lo;
+  bsg_strobe
+   #(.width_p(4))
    ds
     (.clk_i(clk_i)
-     ,.reset_i(reset_i)
+     ,.reset_r_i(reset_i)
 
-     ,.val_i(3'b111)
-     ,.clk_r_o(clk_ds_lo)
+     ,.init_val_r_i('1)
+     ,.strobe_r_o(ds_tick_lo)
      );
 
-  logic ds_tick_lo;
-  bsg_edge_detect
-   #(.falling_not_rising_p(0))
-   ds_edge
-    (.clk_i(clk_i)
-     ,.reset_i(reset_i)
-
-     ,.sig_i(clk_ds_lo)
-     ,.detect_o(ds_tick_lo)
-     );
-
-  // rt_clk_i ticks cross into clk_i as a toggle: each change of the
-  //   synchronized toggle is one tick. This requires rt_clk_i to run at
-  //   most half as fast as clk_i, and clk_i to run whenever mtime should advance
-  logic rtc_toggle_r, rtc_toggle_sync_lo, rtc_toggle_sync_r;
-  bsg_launch_sync_sync
+  // One tick per rt_clk_i cycle. clk_i samples it, so must run, and more than twice as fast
+  logic rt_clk_sync_lo;
+  bsg_sync_sync
    #(.width_p(1))
    rtc_sync
-    (.iclk_i(rt_clk_i)
-     ,.iclk_reset_i(reset_i)
-     ,.oclk_i(clk_i)
-
-     ,.iclk_data_i(~rtc_toggle_r)
-     ,.iclk_data_o(rtc_toggle_r)
-     ,.oclk_data_o(rtc_toggle_sync_lo)
+    (.oclk_i(clk_i)
+     ,.iclk_data_i(rt_clk_i)
+     ,.oclk_data_o(rt_clk_sync_lo)
      );
 
-  bsg_dff_reset
-   #(.width_p(1))
-   rtc_toggle_reg
+  logic rtc_tick_lo;
+  bsg_edge_detect
+   #(.falling_not_rising_p(0))
+   rtc_edge
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
 
-     ,.data_i(rtc_toggle_sync_lo)
-     ,.data_o(rtc_toggle_sync_r)
-     );
-  wire rtc_tick_lo = rtc_toggle_sync_lo ^ rtc_toggle_sync_r;
-
-  // mtimesel selects the tick source: clk_i, the downsampled clock, rt_clk_i, or none
-  logic mtime_tick_li;
-  bsg_mux
-   #(.width_p(1), .els_p(4))
-   tick_mux
-    (.data_i({1'b0, rtc_tick_lo, ds_tick_lo, 1'b1})
-     ,.sel_i(mtimesel_r)
-     ,.data_o(mtime_tick_li)
+     ,.sig_i(rt_clk_sync_lo)
+     ,.detect_o(rtc_tick_lo)
      );
 
-  // mtime counts in the clk_i domain, so writes load it directly
+  // In mtimesel order: every cycle, every 16 cycles, every rt_clk_i cycle, never
+  wire [3:0] mtime_tick_li = {1'b0, rtc_tick_lo, ds_tick_lo, 1'b1};
   logic [dword_width_gp-1:0] mtime_r;
   wire [dword_width_gp-1:0] mtime_n = mtime_w_v_li ? data_lo : (mtime_r + 1'b1);
   bsg_dff_reset_en
@@ -160,7 +134,7 @@ module bp_me_clint_slice
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
 
-     ,.en_i(mtime_w_v_li | mtime_tick_li)
+     ,.en_i(mtime_w_v_li | mtime_tick_li[mtimesel_r])
      ,.data_i(mtime_n)
      ,.data_o(mtime_r)
      );

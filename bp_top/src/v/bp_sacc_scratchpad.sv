@@ -95,18 +95,7 @@ module bp_sacc_scratchpad
       ,.data_o(spm_data_lo)
       );
 
-  // Hold the read data until the response is accepted
-  logic spm_r_v_r;
-  bsg_dff_en
-   #(.width_p(1))
-   spm_r_v_reg
-    (.clk_i(clk_i)
-     ,.en_i(r_v_li)
-     ,.data_i(spm_r_v_li)
-     ,.data_o(spm_r_v_r)
-     );
-
-  assign data_li = spm_r_v_r ? spm_data_lo : csr_data_lo;
+  assign data_li = (global_addr_lo.hio == 1) ? spm_data_lo : csr_data_lo;
 
 endmodule
 
