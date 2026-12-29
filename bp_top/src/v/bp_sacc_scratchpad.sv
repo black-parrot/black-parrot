@@ -36,7 +36,7 @@ module bp_sacc_scratchpad
   bp_me_bedrock_register
    #(.bp_params_p(bp_params_p)
      ,.els_p(1)
-     ,.amo_support_p(bedrock_amo_support_no_lrsc_gp)
+     ,.amo_support_p(bedrock_amo_support_level_arithmetic_gp)
      ,.reg_addr_width_p(paddr_width_p)
      ,.base_addr_p({64'b????????????????})
      )
