@@ -118,6 +118,8 @@ module bp_me_bedrock_register
      ,.data_o({v_r, r_v_r})
      );
 
+  // Read data is used from the cycle after r_v_o until the response is accepted. So registers
+  //   can be synchronous read, but have to latch the last read
   logic [reg_data_width_p-1:0] rdata_lo;
   bsg_mux_one_hot
    #(.width_p(reg_data_width_p), .els_p(els_p))

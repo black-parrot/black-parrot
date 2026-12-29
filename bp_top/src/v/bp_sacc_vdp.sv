@@ -116,7 +116,7 @@ module bp_sacc_vdp
   wire [`BSG_SAFE_CLOG2(20)-1:0] spm_addr_li = spm_selected_addr >> 3;
   wire [63:0] spm_data_li = spm_external_w_v_li ? data_lo : vdp_result;
   bsg_mem_1rw_sync
-    #(.width_p(64), .els_p(20))
+    #(.width_p(64), .els_p(20), .latch_last_read_p(1))
     accel_spm
      (.clk_i(clk_i)
       ,.reset_i(reset_i)
@@ -169,12 +169,7 @@ module bp_sacc_vdp
       default: csr_data_lo = operation;
     endcase
 
-  logic spm_r_v_r;
-  always_ff @(posedge clk_i)
-    begin
-      spm_r_v_r <= spm_external_r_v_li | spm_internal_r_v_li;
-    end
-  assign data_li = spm_r_v_r ? spm_data_lo : csr_data_lo;
+  assign data_li = (global_addr_lo.hio == 1) ? spm_data_lo : csr_data_lo;
 
   always_comb
     begin
