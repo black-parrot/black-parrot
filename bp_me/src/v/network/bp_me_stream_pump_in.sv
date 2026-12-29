@@ -40,6 +40,7 @@ module bp_me_stream_pump_in
    // Constructed as (1 << e_rd/wr_msg | 1 << e_uc_rd/wr_msg)
    , parameter `BSG_INV_PARAM(msg_stream_mask_p)
    , parameter `BSG_INV_PARAM(fsm_stream_mask_p)
+   , parameter fifo_els_p = 2
 
    `declare_bp_bedrock_generic_if_width(paddr_width_p, payload_width_p, xce)
    )
@@ -85,6 +86,7 @@ module bp_me_stream_pump_in
      ,.out_data_width_p(data_width_p)
      ,.payload_width_p(payload_width_p)
      ,.stream_mask_p(msg_stream_mask_p)
+     ,.fifo_els_p(fifo_els_p)
      )
    gearbox
     (.clk_i(clk_i)

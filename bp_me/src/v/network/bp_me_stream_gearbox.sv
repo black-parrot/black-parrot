@@ -12,6 +12,7 @@ module bp_me_stream_gearbox
    , parameter `BSG_INV_PARAM(out_data_width_p)
    , parameter `BSG_INV_PARAM(payload_width_p)
    , parameter `BSG_INV_PARAM(stream_mask_p)
+   , parameter fifo_els_p = 2
    `declare_bp_bedrock_generic_if_width(paddr_width_p, payload_width_p, xce)
    )
   (input                                            clk_i
@@ -36,8 +37,10 @@ module bp_me_stream_gearbox
   logic [in_data_width_p-1:0] msg_data_li;
   logic msg_v_li, msg_ready_and_lo;
 
-  bsg_two_fifo
-   #(.width_p($bits(bp_bedrock_xce_header_s)+in_data_width_p))
+  bsg_fifo_1r1w_small
+   #(.width_p($bits(bp_bedrock_xce_header_s)+in_data_width_p)
+     ,.els_p(fifo_els_p)
+     )
    fifo
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
