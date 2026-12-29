@@ -36,6 +36,7 @@ module bp_sacc_scratchpad
   bp_me_bedrock_register
    #(.bp_params_p(bp_params_p)
      ,.els_p(1)
+     ,.amo_support_p(1)
      ,.reg_addr_width_p(paddr_width_p)
      ,.base_addr_p({64'b????????????????})
      )
@@ -83,7 +84,7 @@ module bp_sacc_scratchpad
 
   assign spm_addr_li = addr_lo >> 3;
   bsg_mem_1rw_sync
-    #(.width_p(64), .els_p(20))
+    #(.width_p(64), .els_p(20), .latch_last_read_p(1))
     accel_spm
      (.clk_i(clk_i)
       ,.reset_i(reset_i)
@@ -94,9 +95,16 @@ module bp_sacc_scratchpad
       ,.data_o(spm_data_lo)
       );
 
+  // Hold the read data until the response is accepted
   logic spm_r_v_r;
-  always_ff @(posedge clk_i)
-    spm_r_v_r <= spm_r_v_li;
+  bsg_dff_en
+   #(.width_p(1))
+   spm_r_v_reg
+    (.clk_i(clk_i)
+     ,.en_i(r_v_li)
+     ,.data_i(spm_r_v_li)
+     ,.data_o(spm_r_v_r)
+     );
 
   assign data_li = spm_r_v_r ? spm_data_lo : csr_data_lo;
 
