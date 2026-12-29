@@ -175,6 +175,10 @@ module bp_me_cache_controller
   //   [l1uc_l2uc_base, l1uc_end) bypasses the L2 as well
   wire is_uc_op   = (local_addr_li >= l1uc_l2uc_base_lp) && (local_addr_li < l1uc_end_lp);
   wire is_word_op = (fsm_fwd_header_li.size == e_bedrock_msg_size_4);
+  // An LCE sends cbo.clean/flush/inval as a block-sized amoor of 0, for the CCE to write back and
+  //   invalidate the L1 copies. The L2 only has AMOs up to a doubleword, so it must write nothing
+  wire is_block_amo = (fsm_fwd_header_li.size > e_bedrock_msg_size_8)
+    & (fsm_fwd_header_li.subop != e_bedrock_store);
 
   logic [lg_l2_blocks_lp-1:0] set_cnt;
   logic set_clear, set_up;
@@ -420,7 +424,7 @@ module bp_me_cache_controller
 
             cache_pkt.addr = fwd_pkt_daddr_lo;
             cache_pkt.data = fwd_pkt_data_lo;
-            cache_pkt.mask = cache_pkt_mask_lo;
+            cache_pkt.mask = is_block_amo ? '0 : cache_pkt_mask_lo;
 
             if (is_uc_op)
               begin
