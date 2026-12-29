@@ -65,14 +65,17 @@ module bp_cce_gad
   wire unused = &{clk_i, reset_i, sharers_v_i};
 
   wire [lg_num_lce_lp-1:0] req_lce_id = req_lce_i[0+:lg_num_lce_lp];
+  // Some requesting LCEs (e.g., in I/O tiles) are not in the directory
+  wire req_lce_in_dir = (req_lce_i < num_lce_p);
 
   // one hot decoding of request LCE ID
   logic [num_lce_p-1:0] lce_id_one_hot;
-  bsg_decode
+  bsg_decode_with_v
     #(.num_out_p(num_lce_p)
      )
      lce_id_to_one_hot
      (.i(req_lce_id)
+      ,.v_i(req_lce_in_dir)
       ,.o(lce_id_one_hot)
      );
 
@@ -102,7 +105,7 @@ module bp_cce_gad
 
   // hit in requesting LCE
   logic req_lce_cached;
-  assign req_lce_cached = lce_cached[req_lce_id] & (req_lce_id < num_lce_p);
+  assign req_lce_cached = lce_cached[req_lce_id] & req_lce_in_dir;
   // read-only permissions in requesting LCE (block in S, F, or O)
   logic req_lce_ro;
   assign req_lce_ro = req_lce_cached & ((sharers_coh_states_i[req_lce_id] == e_COH_S)
