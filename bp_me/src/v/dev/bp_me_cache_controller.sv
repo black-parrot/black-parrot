@@ -170,7 +170,10 @@ module bp_me_cache_controller
   localparam l1c_l2c_base_lp = paddr_width_p'(dram_base_addr_gp);
   localparam l1uc_l2c_base_lp = paddr_width_p'(1'b1 << caddr_width_p);
   localparam l1uc_l2uc_base_lp = l1c_l2c_base_lp | l1uc_l2c_base_lp;
-  wire is_uc_op   = (local_addr_li >= l1uc_l2c_base_lp) && (local_addr_li < l1uc_l2uc_base_lp);
+  localparam l1uc_end_lp = paddr_width_p'(2'b10 << caddr_width_p);
+  // [l1uc_l2c_base, l1uc_l2uc_base) is L1-uncached but L2-cached;
+  //   [l1uc_l2uc_base, l1uc_end) bypasses the L2 as well
+  wire is_uc_op   = (local_addr_li >= l1uc_l2uc_base_lp) && (local_addr_li < l1uc_end_lp);
   wire is_word_op = (fsm_fwd_header_li.size == e_bedrock_msg_size_4);
 
   logic [lg_l2_blocks_lp-1:0] set_cnt;
