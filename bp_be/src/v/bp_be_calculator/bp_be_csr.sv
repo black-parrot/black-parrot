@@ -326,8 +326,6 @@ module bp_be_csr
   wire instr_fany_li = retire_pkt_cast_i.instr.t.rtype.opcode inside
   {`RV64_FLOAD_OP, `RV64_FMADD_OP, `RV64_FMSUB_OP, `RV64_FNMADD_OP, `RV64_FNMSUB_OP, `RV64_FP_OP};
 
-  wire [`BSG_SAFE_CLOG2(num_pmp_p)-1:0] pmpaddr_sel_li = csr_addr_li - `CSR_ADDR_PMPCFG0;
-
   logic enter_debug, exit_debug;
   bsg_dff_reset_set_clear
    #(.width_p(1))
@@ -580,7 +578,7 @@ module bp_be_csr
        ,{`CSR_ADDR_MHPMEVENT31  }: csr_data_lo = '0;
         {`CSR_ADDR_PMPCFG0      }: csr_data_lo = pmpcfg_lo[0+:8];
         {`CSR_ADDR_PMPCFG2      }: csr_data_lo = pmpcfg_lo[8+:8];
-        {`CSR_ADDR_PMPADDR      }: csr_data_lo = pmpaddr_lo[pmpaddr_sel_li];
+        {`CSR_ADDR_PMPADDR      }: csr_data_lo = pmpaddr_lo[csr_r_addr_i[3:0]];
         {`CSR_ADDR_DCSR         }: csr_data_lo = dcsr_lo;
         {`CSR_ADDR_DPC          }: csr_data_lo = dpc_lo;
         {`CSR_ADDR_DSCRATCH0    }: csr_data_lo = dscratch0_lo;
@@ -680,7 +678,7 @@ module bp_be_csr
         // illegal accesses are checked in decode, so we don't need to recheck here
         {1'b1, `CSR_ADDR_PMPCFG0      }: pmpcfg_li[0+:8] = csr_data_li;
         {1'b1, `CSR_ADDR_PMPCFG2      }: pmpcfg_li[8+:8] = csr_data_li;
-        {1'b1, `CSR_ADDR_PMPADDR      }: pmpaddr_li[pmpaddr_sel_li] = csr_data_li;
+        {1'b1, `CSR_ADDR_PMPADDR      }: pmpaddr_li[csr_addr_li[3:0]] = csr_data_li;
         {1'b1, `CSR_ADDR_DCSR         }: dcsr_li = csr_data_li;
         {1'b1, `CSR_ADDR_DPC          }: dpc_li = csr_data_li;
         {1'b1, `CSR_ADDR_DSCRATCH0    }: dscratch0_li = csr_data_li;
