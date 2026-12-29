@@ -36,8 +36,8 @@ module bp_me_bedrock_register
    , parameter reg_size_width_p = `BSG_WIDTH(`BSG_SAFE_CLOG2(reg_data_width_p/8))
    // The number of registers to control
    , parameter els_p = 1
-   // Whether to perform AMOs. LR/SC are not supported
-   , parameter amo_support_p = 0
+   // Mask of the AMOs to perform, indexed by subop. LR/SC are not supported
+   , parameter [31:0] amo_support_p = '0
 
    // We would like to use unpacked here, but Verilator 4.202 does not support it
    // Unsupported tristate construct: INITITEM
@@ -101,8 +101,9 @@ module bp_me_bedrock_register
   logic v_r;
   wire wr_not_rd = mem_fwd_header_li.msg_type == e_bedrock_mem_wr;
   // AMOs without a destination register are sent as writes
-  wire amo_not_rd = amo_support_p && (mem_fwd_header_li.subop != e_bedrock_store)
-                    && (mem_fwd_header_li.msg_type inside {e_bedrock_mem_wr, e_bedrock_mem_amo});
+  wire amo_op = (mem_fwd_header_li.msg_type inside {e_bedrock_mem_wr, e_bedrock_mem_amo})
+                & (mem_fwd_header_li.subop != e_bedrock_store);
+  wire amo_not_rd = amo_op & amo_support_p[mem_fwd_header_li.subop];
   wire word_not_dword = mem_fwd_header_li.size < e_bedrock_msg_size_8;
   wire v_n = mem_fwd_v_li & ~v_r;
   logic [els_p-1:0] r_v_r;
@@ -149,16 +150,19 @@ module bp_me_bedrock_register
     word_not_dword ? reg_data_width_p'($signed(rev_data[0+:word_width_gp])) : rev_data;
   logic [reg_data_width_p-1:0] amo_result;
   always_comb
-    unique case (mem_fwd_header_li.subop)
-      e_bedrock_amoand : amo_result = amo_reg & amo_mem;
-      e_bedrock_amoor  : amo_result = amo_reg | amo_mem;
-      e_bedrock_amoxor : amo_result = amo_reg ^ amo_mem;
-      e_bedrock_amoadd : amo_result = amo_reg + amo_mem;
-      e_bedrock_amomin : amo_result = ($signed(amo_reg) < $signed(amo_mem)) ? amo_reg : amo_mem;
-      e_bedrock_amomax : amo_result = ($signed(amo_reg) > $signed(amo_mem)) ? amo_reg : amo_mem;
-      e_bedrock_amominu: amo_result = (amo_reg < amo_mem) ? amo_reg : amo_mem;
-      e_bedrock_amomaxu: amo_result = (amo_reg > amo_mem) ? amo_reg : amo_mem;
-      default          : amo_result = amo_reg;
+    // As in bsg_cache, the support bit lets synthesis remove the unsupported operators
+    unique casez ({amo_support_p[mem_fwd_header_li.subop], mem_fwd_header_li.subop})
+      {1'b1, e_bedrock_amoswap}: amo_result = amo_reg;
+      {1'b1, e_bedrock_amoand }: amo_result = amo_reg & amo_mem;
+      {1'b1, e_bedrock_amoor  }: amo_result = amo_reg | amo_mem;
+      {1'b1, e_bedrock_amoxor }: amo_result = amo_reg ^ amo_mem;
+      {1'b1, e_bedrock_amoadd }: amo_result = amo_reg + amo_mem;
+      {1'b1, e_bedrock_amomin }: amo_result = ($signed(amo_reg) < $signed(amo_mem)) ? amo_reg : amo_mem;
+      {1'b1, e_bedrock_amomax }: amo_result = ($signed(amo_reg) > $signed(amo_mem)) ? amo_reg : amo_mem;
+      {1'b1, e_bedrock_amominu}: amo_result = (amo_reg < amo_mem) ? amo_reg : amo_mem;
+      {1'b1, e_bedrock_amomaxu}: amo_result = (amo_reg > amo_mem) ? amo_reg : amo_mem;
+      {1'b0, 4'b????          }: amo_result = `BSG_UNDEFINED_IN_SIM(0);
+      default                  : amo_result = '0;
     endcase
 
   // A word write keeps the other word
@@ -194,9 +198,8 @@ module bp_me_bedrock_register
     begin
       assert(reset_i !== '0 || ~mem_fwd_v_li || (|addr_match))
         else $error("Command to non-existent register: %x", addr_o);
-      assert(reset_i !== '0 || ~mem_fwd_v_li || ~amo_not_rd
-             || ~(mem_fwd_header_li.subop inside {e_bedrock_amolr, e_bedrock_amosc}))
-        else $error("LR/SC not supported: %x", addr_o);
+      assert(reset_i !== '0 || ~mem_fwd_v_li || ~amo_op || amo_not_rd)
+        else $error("Unsupported AMO %0d: %x", mem_fwd_header_li.subop, addr_o);
     end
   // synopsys translate_on
 
