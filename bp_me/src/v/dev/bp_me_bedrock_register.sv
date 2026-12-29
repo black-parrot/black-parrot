@@ -150,19 +150,19 @@ module bp_me_bedrock_register
     word_not_dword ? reg_data_width_p'($signed(rev_data[0+:word_width_gp])) : rev_data;
   logic [reg_data_width_p-1:0] amo_result;
   always_comb
-    // As in bsg_cache, the support bit lets synthesis remove the unsupported operators
-    unique casez ({amo_support_p[mem_fwd_header_li.subop], mem_fwd_header_li.subop})
-      {1'b1, e_bedrock_amoswap}: amo_result = amo_reg;
-      {1'b1, e_bedrock_amoand }: amo_result = amo_reg & amo_mem;
-      {1'b1, e_bedrock_amoor  }: amo_result = amo_reg | amo_mem;
-      {1'b1, e_bedrock_amoxor }: amo_result = amo_reg ^ amo_mem;
-      {1'b1, e_bedrock_amoadd }: amo_result = amo_reg + amo_mem;
-      {1'b1, e_bedrock_amomin }: amo_result = ($signed(amo_reg) < $signed(amo_mem)) ? amo_reg : amo_mem;
-      {1'b1, e_bedrock_amomax }: amo_result = ($signed(amo_reg) > $signed(amo_mem)) ? amo_reg : amo_mem;
-      {1'b1, e_bedrock_amominu}: amo_result = (amo_reg < amo_mem) ? amo_reg : amo_mem;
-      {1'b1, e_bedrock_amomaxu}: amo_result = (amo_reg > amo_mem) ? amo_reg : amo_mem;
-      {1'b0, 4'b????          }: amo_result = `BSG_UNDEFINED_IN_SIM(0);
-      default                  : amo_result = '0;
+    // Like bsg_cache, but with the support bit in the items. It is constant there, so constant
+    //   folding removes the unsupported operators
+    unique case ({1'b1, mem_fwd_header_li.subop})
+      {amo_support_p[e_bedrock_amoswap], e_bedrock_amoswap}: amo_result = amo_reg;
+      {amo_support_p[e_bedrock_amoand] , e_bedrock_amoand }: amo_result = amo_reg & amo_mem;
+      {amo_support_p[e_bedrock_amoor]  , e_bedrock_amoor  }: amo_result = amo_reg | amo_mem;
+      {amo_support_p[e_bedrock_amoxor] , e_bedrock_amoxor }: amo_result = amo_reg ^ amo_mem;
+      {amo_support_p[e_bedrock_amoadd] , e_bedrock_amoadd }: amo_result = amo_reg + amo_mem;
+      {amo_support_p[e_bedrock_amomin] , e_bedrock_amomin }: amo_result = ($signed(amo_reg) < $signed(amo_mem)) ? amo_reg : amo_mem;
+      {amo_support_p[e_bedrock_amomax] , e_bedrock_amomax }: amo_result = ($signed(amo_reg) > $signed(amo_mem)) ? amo_reg : amo_mem;
+      {amo_support_p[e_bedrock_amominu], e_bedrock_amominu}: amo_result = (amo_reg < amo_mem) ? amo_reg : amo_mem;
+      {amo_support_p[e_bedrock_amomaxu], e_bedrock_amomaxu}: amo_result = (amo_reg > amo_mem) ? amo_reg : amo_mem;
+      default                                              : amo_result = '0;
     endcase
 
   // A word write keeps the other word
