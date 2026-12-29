@@ -358,8 +358,7 @@ module bp_me_cache_controller
           end
         e_drain:
           begin
-            cache_data_yumi_o = cache_data_v_i;
-
+            // The loop below dequeues the responses in request order
             state_n = (fsm_rev_ready_then_li | cache_data_v_i) ? e_drain : e_ready;
           end
         e_ready:
