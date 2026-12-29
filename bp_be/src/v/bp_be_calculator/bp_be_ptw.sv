@@ -34,7 +34,7 @@ module bp_be_ptw
    , output logic                             load_access_fault_o
    , output logic                             store_access_fault_o
    , output logic [fetch_ptr_p-1:0]           count_o
-   , output logic [dword_width_gp-1:0]        addr_o
+   , output logic [eaddr_width_p-1:0]         addr_o
    , output logic [dword_width_gp-1:0]        pte_o
 
    , input                                    v_i
@@ -178,7 +178,7 @@ module bp_be_ptw
   assign load_access_fault_o  = walk_done & load_r  & access_fault_v;
   assign store_access_fault_o = walk_done & store_r & access_fault_v;
   assign count_o            = walk_done ? count_r : '0;
-  assign addr_o             = walk_done ? vaddr_r : walk_addr;
+  assign addr_o             = walk_done ? `BSG_SIGN_EXTEND(vaddr_r, eaddr_width_p) : walk_addr;
   assign pte_o              = tlb_w_entry;
 
   // Because internal dcache flushing is a possibility, we need to manually replay
