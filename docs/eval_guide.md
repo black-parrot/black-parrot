@@ -135,6 +135,40 @@ make -C bp_me/verilator build.verilator sim.verilator TRACE=1 PROG=mixed ME_TEST
 - Validates: Trace replay correctness and reproducibility of specific scenarios.
 
 
+## Checking refactors with logic equivalence checking
+
+`make lec` proves that a module still does what it did at a git ref, for every input sequence.
+It needs the tools from [black-parrot-tools](https://github.com/black-parrot/black-parrot-tools) (`make tools`, or `make tools_lec` for Kepler-Formal too).
+
+```bash
+make lec LEC_TOP=bp_be_pipe_int;                              # working tree vs the last commit
+make lec LEC_TOP=bp_be_pipe_int LEC_BASE=origin/master;       # vs another ref
+make lec LEC_TOP=bp_be_scoreboard LEC_PARAMS="num_rs_p=3";    # parameters without a default need a value
+make lec LEC_TOP=bp_be_pipe_int LEC_ENGINE=kepler;            # Kepler-Formal instead of Yosys
+make lec.regress LEC_BASE=origin/master;                      # every module in ci/lec.list
+make lec.test;                                                # checks the flow itself
+```
+
+| Verdict | Exit status | Meaning |
+|---|---|---|
+| EQUIVALENT | 0 | Proven, for this module, `CFG` and parameters only |
+| DIFFERENT | 1 | Some input sequence tells the two apart, or the ports changed |
+| UNPROVEN | 2 | No proof and no counterexample: this says nothing either way |
+| ERROR | 3 | The check didn't run |
+
+(`make` itself exits with 2 for any of the last three; run `ci/lec.sh` directly for the exit status.)
+
+- A module is checked with its inputs unconstrained. DIFFERENT can therefore come from inputs the rest of the core never drives; checking the parent module settles that.
+- If renamed or moved registers leave the Yosys flow UNPROVEN, try `LEC_ENGINE=kepler`. It also writes a waveform of a counterexample, which the Yosys flow doesn't.
+- Large SRAMs have to be left out, with Yosys only. Both versions must then use the same SRAMs in the same way, and register-by-register proof is the only method:
+
+```bash
+make lec LEC_TOP=bp_be_dcache \
+  LEC_BLACKBOX="bsg_mem_1rw_sync bsg_mem_1rw_sync_mask_write_bit bsg_mem_1rw_sync_mask_write_byte"
+```
+
+CI runs `lec.test` and `lec.regress` with Yosys. The regression only reports, unless the pull request has the `refactor` label when it runs; then every listed module has to be EQUIVALENT.
+
 ## Synthesis smoke tests
 
 BlackParrot support Verilog-2005 pickling through [bsg_sv2v](https://github.com/bespoke-silicon-group/bsg_sv2v).
