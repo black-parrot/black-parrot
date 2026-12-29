@@ -1265,5 +1265,11 @@ module bp_be_dcache
      ,.o(snoop_bank_sel_one_hot)
      );
 
+  // synopsys translate_off
+  if (`BSG_SAFE_CLOG2(block_width_p*sets_p/8) > page_offset_width_gp) begin
+    $error("Cache way size must be at most 4kB");
+  end
+  // synopsys translate_on
+
 endmodule
 
