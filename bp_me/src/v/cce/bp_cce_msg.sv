@@ -196,10 +196,11 @@ module bp_cce_msg
 
   // One hot of request LCE ID
   logic [num_lce_p-1:0] req_lce_id_one_hot;
-  bsg_decode
+  bsg_decode_with_v
     #(.num_out_p(num_lce_p))
     req_lce_id_to_one_hot
     (.i(mshr.lce_id[0+:lg_num_lce_lp])
+     ,.v_i(mshr.lce_id < num_lce_p)
      ,.o(req_lce_id_one_hot)
      );
 
