@@ -582,13 +582,16 @@ module bp_cce_fsm
        ,.spec_o(spec_bits_lo)
        );
 
+  // Some requesting LCEs (e.g., in I/O tiles) are not in the directory
+  wire mshr_lce_in_dir = (mshr_r.lce_id < num_lce_p);
+
   // One hot of request LCE ID
   logic [num_lce_p-1:0] req_lce_id_one_hot;
   bsg_decode_with_v
     #(.num_out_p(num_lce_p))
     req_lce_id_to_one_hot
     (.i(mshr_r.lce_id[0+:lg_num_lce_lp])
-     ,.v_i(mshr_r.lce_id < num_lce_p)
+     ,.v_i(mshr_lce_in_dir)
      ,.o(req_lce_id_one_hot)
      );
 

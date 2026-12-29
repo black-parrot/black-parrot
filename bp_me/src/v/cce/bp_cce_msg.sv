@@ -194,13 +194,16 @@ module bp_cce_msg
   // Registers for inputs
   logic  [paddr_width_p-1:0] addr_r, addr_n;
 
+  // Some requesting LCEs (e.g., in I/O tiles) are not in the directory
+  wire mshr_lce_in_dir = (mshr.lce_id < num_lce_p);
+
   // One hot of request LCE ID
   logic [num_lce_p-1:0] req_lce_id_one_hot;
   bsg_decode_with_v
     #(.num_out_p(num_lce_p))
     req_lce_id_to_one_hot
     (.i(mshr.lce_id[0+:lg_num_lce_lp])
-     ,.v_i(mshr.lce_id < num_lce_p)
+     ,.v_i(mshr_lce_in_dir)
      ,.o(req_lce_id_one_hot)
      );
 
