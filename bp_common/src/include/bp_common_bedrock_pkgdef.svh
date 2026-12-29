@@ -189,5 +189,17 @@
   localparam lce_fill_stream_mask_gp = (1 << e_bedrock_fill_data);
   localparam lce_resp_stream_mask_gp = (1 << e_bedrock_resp_wb);
 
+  // Every AMO except LR/SC, as an amo_support_p mask of bp_bedrock_wr_subop_e
+  //   (like amo_support_level_arithmetic_lp in bsg_cache_pkg)
+  localparam bedrock_amo_support_no_lrsc_gp = (1 << e_bedrock_amoswap)
+                                              | (1 << e_bedrock_amoand)
+                                              | (1 << e_bedrock_amoor)
+                                              | (1 << e_bedrock_amoxor)
+                                              | (1 << e_bedrock_amoadd)
+                                              | (1 << e_bedrock_amomin)
+                                              | (1 << e_bedrock_amomax)
+                                              | (1 << e_bedrock_amominu)
+                                              | (1 << e_bedrock_amomaxu);
+
 `endif
 
