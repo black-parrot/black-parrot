@@ -82,13 +82,14 @@ module bp_be_detector
 
   wire [reg_addr_width_gp-1:0] clear_rd_li = late_wb_pkt_cast_i.rd_addr;
 
+  // A speculative instruction takes the PC of the next one as its NPC, so it needs one behind it
   wire irs1_ispec_v = decode.irs1_r_v & rs1_match_vector[0]
-    & decode.pipe_int_v
+    & decode.pipe_int_v & ~issue_pkt_cast_i.last
     & (dep_status_r[0].aux_iwb_v | dep_status_r[0].emem_iwb_v | dep_status_r[0].fint_iwb_v)
     & integer_support_p[e_catchup];
 
   wire irs2_ispec_v = decode.irs2_r_v & rs2_match_vector[0]
-    & decode.pipe_int_v
+    & decode.pipe_int_v & ~issue_pkt_cast_i.last
     & (dep_status_r[0].aux_iwb_v | dep_status_r[0].emem_iwb_v | dep_status_r[0].fint_iwb_v)
     & integer_support_p[e_catchup];
 
