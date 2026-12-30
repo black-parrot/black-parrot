@@ -145,11 +145,68 @@ jobs:
           path: results/ci
           retention-days: 14
 
+  # Logic equivalence checking with Yosys (make lec.*: mk/Makefile.lec). The
+  # self-test has to pass. The modules in ci/lec.list are then compared with
+  # the previous commit (a pull request's base): most changes are meant to
+  # change behaviour, so that is only reported, unless the pull request has the
+  # "refactor" label; then every module has to be proven equivalent.
+  lec:
+    needs: deps
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PLATFORM: ubuntu26.04
+      TOOLS_TAG: ${{ needs.deps.outputs.tools_tag }}
+      SDK_TAG: ${{ needs.deps.outputs.sdk_tag }}
+      LEC_STRICT: ${{ contains(github.event.pull_request.labels.*.name, 'refactor') && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Download tools and SDK
+        run: ci/deps.sh "$PLATFORM"
+
+      - name: Check out submodules
+        run: make -C docker run PLATFORM="$PLATFORM" CMD='make checkout'
+
+      - name: LEC self-test
+        run: |
+          make -C docker run PLATFORM="$PLATFORM" \
+            DOCKER_ARGS="-e BP_TOOLS_INSTALL_DIR=$DEPS/tools" CMD='make lec.test'
+
+      - name: Compare with the previous commit
+        run: |
+          # shellcheck disable=SC2016 # CMD expands in the container
+          make -C docker run PLATFORM="$PLATFORM" \
+            DOCKER_ARGS="-e BP_TOOLS_INSTALL_DIR=$DEPS/tools -e LEC_STRICT" \
+            CMD='make lec.regress LEC_BASE=HEAD^1 LEC_STRICT=$LEC_STRICT'
+
+      - name: Summary
+        if: always()
+        run: |
+          [ -f results/lec/summary.txt ] || exit 0
+          {
+            echo "### Logic equivalence with the previous commit"
+            echo
+            sed 's/^/- /' results/lec/summary.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: lec
+          path: |
+            results/lec
+            !results/lec/*/gold
+          retention-days: 14
+
   # The one check branch protection requires: passes only if every job above
   # passed, so the required check doesn't change when the matrices do
   ci-ok:
     if: always()
-    needs: [lint-workflows, deps, sim]
+    needs: [lint-workflows, deps, sim, lec]
     runs-on: ubuntu-latest
     steps:
       - name: Check job results
