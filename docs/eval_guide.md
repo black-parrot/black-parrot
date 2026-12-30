@@ -138,7 +138,7 @@ make -C bp_me/verilator build.verilator sim.verilator TRACE=1 PROG=mixed ME_TEST
 ## Checking refactors with logic equivalence checking
 
 `make lec` proves that a module still does what it did at a git ref, for every input sequence.
-It needs the tools from [black-parrot-tools](https://github.com/black-parrot/black-parrot-tools) (`make tools`, or `make tools_lec` for Kepler-Formal too).
+It needs the tools from [black-parrot-tools](https://github.com/black-parrot/black-parrot-tools) (`make tools`, or `make tools_bsg` for Kepler-Formal too).
 
 ```bash
 make lec LEC_TOP=bp_be_pipe_int;                              # working tree vs the last commit

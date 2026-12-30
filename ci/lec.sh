@@ -8,7 +8,7 @@
 #   eqy     Yosys. EQY compares the designs register by register; whatever that
 #           leaves open gets a proof of the whole module from reset (SBY).
 #   kepler  Kepler-Formal's sequential equivalence checking, which doesn't
-#           depend on register names. Needs `make tools_lec` in
+#           depend on register names. Needs `make tools_bsg` in
 #           black-parrot-tools.
 #
 # Exit status:
