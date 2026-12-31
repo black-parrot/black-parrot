@@ -841,7 +841,8 @@ module bp_be_dcache
   wire tag_mem_fast_read = safe_tl_we & ~decode_lo.cache_op;
   wire tag_mem_slow_read = tag_mem_pkt_yumi_o & (tag_mem_pkt_cast_i.opcode == e_cache_tag_mem_read);
   wire tag_mem_slow_write = tag_mem_pkt_yumi_o & (tag_mem_pkt_cast_i.opcode != e_cache_tag_mem_read);
-  wire tag_mem_fast_write = (v_tv_r & uncached_tv_r & load_hit_tv & ~snoop_tv_r)
+  // An uncached hit drops the line only with the accepted request, which makes the engine write it back
+  wire tag_mem_fast_write = (v_tv_r & uncached_tv_r & load_hit_tv & cache_req_yumi_i & ~snoop_tv_r)
     || (v_tv_r & decode_tv_r.binval_op & load_hit_tv & ~snoop_tv_r);
   assign tag_mem_write_hazard = tag_mem_fast_write;
 
