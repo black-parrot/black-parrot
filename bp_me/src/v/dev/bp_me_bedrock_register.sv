@@ -45,6 +45,8 @@ module bp_me_bedrock_register
    ////   e.g. localparam int base_addr_lp [1:0] = '{0xf00bad, 0x00cafe}
    //// Can also accept pattern matches such as 0x8???
    //, parameter int base_addr_p [els_p-1:0] = '{0}
+   // An exact address only matches accesses to the start of its register. For accesses to any
+   //   part of it, use a pattern that leaves the low bits open
    , parameter [els_p-1:0][reg_addr_width_p-1:0] base_addr_p = '0
    )
   (input                                            clk_i
@@ -136,7 +138,7 @@ module bp_me_bedrock_register
   wire [reg_size_width_p-1:0] reg_size = mem_fwd_header_li.size;
   for (genvar i = 0; i < els_p; i++)
     begin : abcd
-        assign addr_match[i] = ({reg_addr[reg_addr_width_p-1:3], 3'b0} inside {base_addr_p[i]});
+        assign addr_match[i] = (reg_addr inside {base_addr_p[i]});
     end
 
   // Message data is at the LSB, whichever word of the register it is for
