@@ -11,9 +11,10 @@
  *   read/write which is compatible (although suboptimal) for asynchronous
  *   registers.
  *
- *   Registers are dwords, and support 64-bit and aligned 32-bit accesses. They are
- *   written as the response is accepted. By then the old value is available, for a
- *   32-bit write to keep the other word, or for an AMO to operate on and respond with.
+ *   Registers are dwords, and support 64-bit and aligned 32-bit accesses. A smaller
+ *   write overwrites its whole word. Registers are written as the response is
+ *   accepted. By then the old value is available, for a 32-bit write to keep the other
+ *   word, or for an AMO to operate on and respond with.
  *
  */
 
@@ -106,7 +107,7 @@ module bp_me_bedrock_register
   wire amo_op = (mem_fwd_header_li.msg_type inside {e_bedrock_mem_wr, e_bedrock_mem_amo})
                 & (mem_fwd_header_li.subop != e_bedrock_store);
   wire amo_not_rd = amo_op & amo_support_p[mem_fwd_header_li.subop];
-  wire partial_not_full = mem_fwd_header_li.size < e_bedrock_msg_size_8;
+  wire word_not_dword = mem_fwd_header_li.size < e_bedrock_msg_size_8;
   wire v_n = mem_fwd_v_li & ~v_r;
   logic [els_p-1:0] r_v_r;
   bsg_dff_reset_set_clear
@@ -133,7 +134,7 @@ module bp_me_bedrock_register
 
   logic [els_p-1:0] addr_match;
   wire reg_write = mem_fwd_yumi_li & (wr_not_rd | amo_not_rd);
-  wire reg_read  = mem_fwd_v_li & ~v_r & (~wr_not_rd | amo_not_rd | partial_not_full);
+  wire reg_read  = mem_fwd_v_li & ~v_r & (~wr_not_rd | amo_not_rd | word_not_dword);
   wire [reg_addr_width_p-1:0] reg_addr = mem_fwd_header_li.addr;
   wire [reg_size_width_p-1:0] reg_size = mem_fwd_header_li.size;
   for (genvar i = 0; i < els_p; i++)
@@ -141,23 +142,20 @@ module bp_me_bedrock_register
         assign addr_match[i] = (reg_addr inside {base_addr_p[i]});
     end
 
-  // BedRock data is at the LSB, whichever part of the register it is for
-  localparam data_bytes_lp = reg_data_width_p>>3;
-  localparam sel_width_lp = `BSG_SAFE_CLOG2(data_bytes_lp);
-  localparam size_width_lp = `BSG_SAFE_CLOG2(sel_width_lp);
+  // BedRock data is at the LSB, whichever word of the register it is for
   bsg_bus_pack
-   #(.in_width_p(reg_data_width_p), .out_width_p(bedrock_fill_width_p))
+   #(.in_width_p(reg_data_width_p), .out_width_p(bedrock_fill_width_p), .unit_width_p(word_width_gp))
    rev_bus_pack
     (.data_i(rdata_lo)
-     ,.sel_i(reg_addr[0+:sel_width_lp])
-     ,.size_i(reg_size[0+:size_width_lp])
+     ,.sel_i(reg_addr[2])
+     ,.size_i(~word_not_dword)
      ,.data_o(mem_rev_data_o)
      );
 
   // Replicated words compare as words do, and the low word of their sum is right. So AMOs of
   //   either size share the operators
   wire [reg_data_width_p-1:0] fwd_data = mem_fwd_data_li[0+:reg_data_width_p];
-  wire [reg_data_width_p-1:0] amo_reg = partial_not_full ? {2{fwd_data[0+:word_width_gp]}} : fwd_data;
+  wire [reg_data_width_p-1:0] amo_reg = word_not_dword ? {2{fwd_data[0+:word_width_gp]}} : fwd_data;
   wire [reg_data_width_p-1:0] amo_mem = mem_rev_data_o[0+:reg_data_width_p];
   logic [reg_data_width_p-1:0] amo_result;
   always_comb
@@ -176,21 +174,20 @@ module bp_me_bedrock_register
       default                                              : amo_result = '0;
     endcase
 
-  // Replicated data is in place for any part of the register, and the rest keeps its value
+  // Replicated data is in place for either word, and a word write keeps the other one
   logic [reg_data_width_p-1:0] wdata_lo, reg_data;
   bsg_bus_pack
-   #(.in_width_p(reg_data_width_p))
+   #(.in_width_p(reg_data_width_p), .unit_width_p(word_width_gp))
    fwd_bus_pack
     (.data_i(amo_not_rd ? amo_result : fwd_data)
      ,.sel_i('0)
-     ,.size_i(reg_size[0+:size_width_lp])
+     ,.size_i(~word_not_dword)
      ,.data_o(wdata_lo)
      );
 
-  wire [data_bytes_lp-1:0] wmask =
-    data_bytes_lp'(((1 << (1 << reg_size)) - 1) << reg_addr[0+:sel_width_lp]);
+  wire [1:0] wmask = word_not_dword ? (2'b01 << reg_addr[2]) : 2'b11;
   bsg_mux_segmented
-   #(.segments_p(data_bytes_lp), .segment_width_p(8))
+   #(.segments_p(2), .segment_width_p(word_width_gp))
    wdata_mux
     (.data0_i(rdata_lo)
      ,.data1_i(wdata_lo)
