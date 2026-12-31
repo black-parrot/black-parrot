@@ -106,7 +106,7 @@ module bp_me_bedrock_register
   wire amo_op = (mem_fwd_header_li.msg_type inside {e_bedrock_mem_wr, e_bedrock_mem_amo})
                 & (mem_fwd_header_li.subop != e_bedrock_store);
   wire amo_not_rd = amo_op & amo_support_p[mem_fwd_header_li.subop];
-  wire word_not_dword = mem_fwd_header_li.size < e_bedrock_msg_size_8;
+  wire partial_not_full = mem_fwd_header_li.size < e_bedrock_msg_size_8;
   wire v_n = mem_fwd_v_li & ~v_r;
   logic [els_p-1:0] r_v_r;
   bsg_dff_reset_set_clear
@@ -133,7 +133,7 @@ module bp_me_bedrock_register
 
   logic [els_p-1:0] addr_match;
   wire reg_write = mem_fwd_yumi_li & (wr_not_rd | amo_not_rd);
-  wire reg_read  = mem_fwd_v_li & ~v_r & (~wr_not_rd | amo_not_rd | word_not_dword);
+  wire reg_read  = mem_fwd_v_li & ~v_r & (~wr_not_rd | amo_not_rd | partial_not_full);
   wire [reg_addr_width_p-1:0] reg_addr = mem_fwd_header_li.addr;
   wire [reg_size_width_p-1:0] reg_size = mem_fwd_header_li.size;
   for (genvar i = 0; i < els_p; i++)
@@ -141,17 +141,24 @@ module bp_me_bedrock_register
         assign addr_match[i] = (reg_addr inside {base_addr_p[i]});
     end
 
-  // Message data is at the LSB, whichever word of the register it is for
-  wire hi_not_lo = reg_addr[2];
-  wire [reg_data_width_p-1:0] fwd_data = mem_fwd_data_li[0+:reg_data_width_p];
-  wire [reg_data_width_p-1:0] rev_data = rdata_lo >> (hi_not_lo ? word_width_gp : 0);
+  // BedRock data is at the LSB, whichever part of the register it is for
+  localparam data_bytes_lp = reg_data_width_p>>3;
+  localparam sel_width_lp = `BSG_SAFE_CLOG2(data_bytes_lp);
+  localparam size_width_lp = `BSG_SAFE_CLOG2(sel_width_lp);
+  bsg_bus_pack
+   #(.in_width_p(reg_data_width_p), .out_width_p(bedrock_fill_width_p))
+   rev_bus_pack
+    (.data_i(rdata_lo)
+     ,.sel_i(reg_addr[0+:sel_width_lp])
+     ,.size_i(reg_size[0+:size_width_lp])
+     ,.data_o(mem_rev_data_o)
+     );
 
-  // Sign-extended words keep both their signed and unsigned order, so AMOs of either size
-  //   share the operators
-  wire [reg_data_width_p-1:0] amo_reg =
-    word_not_dword ? reg_data_width_p'($signed(fwd_data[0+:word_width_gp])) : fwd_data;
-  wire [reg_data_width_p-1:0] amo_mem =
-    word_not_dword ? reg_data_width_p'($signed(rev_data[0+:word_width_gp])) : rev_data;
+  // Replicated words compare as words do, and the low word of their sum is right. So AMOs of
+  //   either size share the operators
+  wire [reg_data_width_p-1:0] fwd_data = mem_fwd_data_li[0+:reg_data_width_p];
+  wire [reg_data_width_p-1:0] amo_reg = partial_not_full ? {2{fwd_data[0+:word_width_gp]}} : fwd_data;
+  wire [reg_data_width_p-1:0] amo_mem = mem_rev_data_o[0+:reg_data_width_p];
   logic [reg_data_width_p-1:0] amo_result;
   always_comb
     // Like bsg_cache, but with the support bit in the items. It is constant there, so constant
@@ -169,12 +176,27 @@ module bp_me_bedrock_register
       default                                              : amo_result = '0;
     endcase
 
-  // A word write keeps the other word
-  wire [reg_data_width_p-1:0] wdata = amo_not_rd ? amo_result : fwd_data;
-  wire [reg_data_width_p-1:0] reg_data =
-    ~word_not_dword ? wdata
-    : hi_not_lo     ? {wdata[0+:word_width_gp], rdata_lo[0+:word_width_gp]}
-    :                 {rdata_lo[word_width_gp+:word_width_gp], wdata[0+:word_width_gp]};
+  // Replicated data is in place for any part of the register, and the rest keeps its value
+  logic [reg_data_width_p-1:0] wdata_lo, reg_data;
+  bsg_bus_pack
+   #(.in_width_p(reg_data_width_p))
+   fwd_bus_pack
+    (.data_i(amo_not_rd ? amo_result : fwd_data)
+     ,.sel_i('0)
+     ,.size_i(reg_size[0+:size_width_lp])
+     ,.data_o(wdata_lo)
+     );
+
+  wire [data_bytes_lp-1:0] wmask =
+    data_bytes_lp'(((1 << (1 << reg_size)) - 1) << reg_addr[0+:sel_width_lp]);
+  bsg_mux_segmented
+   #(.segments_p(data_bytes_lp), .segment_width_p(8))
+   wdata_mux
+    (.data0_i(rdata_lo)
+     ,.data1_i(wdata_lo)
+     ,.sel_i(wmask)
+     ,.data_o(reg_data)
+     );
 
   assign r_v_o = {els_p{reg_read}} & addr_match;
   assign w_v_o = {els_p{reg_write}} & addr_match;
@@ -185,17 +207,6 @@ module bp_me_bedrock_register
   assign mem_rev_header_cast_o = mem_fwd_header_li;
   assign mem_rev_v_o = v_r;
   assign mem_fwd_yumi_li = mem_rev_ready_and_i & mem_rev_v_o;
-
-  localparam sel_width_lp = `BSG_SAFE_CLOG2(reg_data_width_p>>3);
-  localparam size_width_lp = `BSG_SAFE_CLOG2(sel_width_lp);
-  bsg_bus_pack
-   #(.in_width_p(reg_data_width_p), .out_width_p(bedrock_fill_width_p))
-   fwd_bus_pack
-    (.data_i(rev_data)
-     ,.sel_i('0) // We are aligned
-     ,.size_i(mem_rev_header_cast_o.size[0+:size_width_lp])
-     ,.data_o(mem_rev_data_o)
-     );
 
   // synopsys translate_off
   always_ff @(negedge clk_i)
