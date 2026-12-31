@@ -91,7 +91,7 @@ module bp_me_clint_slice
      ,.data_o(mtimesel_r)
      );
 
-  // One tick every 16 cycles
+  // 16:1 downsample
   logic ds_tick_lo;
   bsg_strobe
    #(.width_p(4))
@@ -103,7 +103,7 @@ module bp_me_clint_slice
      ,.strobe_r_o(ds_tick_lo)
      );
 
-  // One tick per rt_clk_i cycle. clk_i samples it, so must run, and more than twice as fast
+  // clk_i must be more than twice as fast as rt_clk_i
   logic rt_clk_sync_lo;
   bsg_sync_sync
    #(.width_p(1))
@@ -124,7 +124,6 @@ module bp_me_clint_slice
      ,.detect_o(rtc_tick_lo)
      );
 
-  // In mtimesel order: every cycle, every 16 cycles, every rt_clk_i cycle, never
   wire [3:0] mtime_tick_li = {1'b0, rtc_tick_lo, ds_tick_lo, 1'b1};
   logic [dword_width_gp-1:0] mtime_r;
   wire [dword_width_gp-1:0] mtime_n = mtime_w_v_li ? data_lo : (mtime_r + 1'b1);

@@ -11,10 +11,7 @@
  *   read/write which is compatible (although suboptimal) for asynchronous
  *   registers.
  *
- *   Registers are dwords, and support 64-bit and aligned 32-bit accesses. A smaller
- *   write overwrites its whole word. Registers are written as the response is
- *   accepted. By then the old value is available, for a 32-bit write to keep the other
- *   word, or for an AMO to operate on and respond with.
+ *   Supports 32/64-bit accesses. Writes occur as the response is accepted.
  *
  */
 
@@ -37,7 +34,7 @@ module bp_me_bedrock_register
    , parameter reg_size_width_p = `BSG_WIDTH(`BSG_SAFE_CLOG2(reg_data_width_p/8))
    // The number of registers to control
    , parameter els_p = 1
-   // Mask of the AMOs to perform, indexed by subop. LR/SC are not supported
+   // Mask of supported AMOs, by subop (no LR/SC)
    , parameter [31:0] amo_support_p = '0
 
    // We would like to use unpacked here, but Verilator 4.202 does not support it
@@ -46,8 +43,7 @@ module bp_me_bedrock_register
    ////   e.g. localparam int base_addr_lp [1:0] = '{0xf00bad, 0x00cafe}
    //// Can also accept pattern matches such as 0x8???
    //, parameter int base_addr_p [els_p-1:0] = '{0}
-   // An exact address only matches accesses to the start of its register. For accesses to any
-   //   part of it, use a pattern that leaves the low bits open
+   // Leave the low 3 bits open to match both words
    , parameter [els_p-1:0][reg_addr_width_p-1:0] base_addr_p = '0
    )
   (input                                            clk_i
@@ -103,7 +99,7 @@ module bp_me_bedrock_register
 
   logic v_r;
   wire wr_not_rd = mem_fwd_header_li.msg_type == e_bedrock_mem_wr;
-  // AMOs without a destination register are sent as writes
+  // AMOs with rd=x0 are sent as writes
   wire amo_op = (mem_fwd_header_li.msg_type inside {e_bedrock_mem_wr, e_bedrock_mem_amo})
                 & (mem_fwd_header_li.subop != e_bedrock_store);
   wire amo_not_rd = amo_op & amo_support_p[mem_fwd_header_li.subop];
@@ -121,8 +117,7 @@ module bp_me_bedrock_register
      ,.data_o({v_r, r_v_r})
      );
 
-  // Read data is used from the cycle after r_v_o until the response is accepted. So registers
-  //   can be synchronous read, but have to latch the last read
+  // Used from the cycle after r_v_o, so registers must latch the last read
   logic [reg_data_width_p-1:0] rdata_lo;
   bsg_mux_one_hot
    #(.width_p(reg_data_width_p), .els_p(els_p))
@@ -142,7 +137,6 @@ module bp_me_bedrock_register
         assign addr_match[i] = (reg_addr inside {base_addr_p[i]});
     end
 
-  // BedRock data is at the LSB, whichever word of the register it is for
   bsg_bus_pack
    #(.in_width_p(reg_data_width_p), .out_width_p(bedrock_fill_width_p), .unit_width_p(word_width_gp))
    rev_bus_pack
@@ -152,15 +146,13 @@ module bp_me_bedrock_register
      ,.data_o(mem_rev_data_o)
      );
 
-  // Replicated words compare as words do, and the low word of their sum is right. So AMOs of
-  //   either size share the operators
+  // Replicated words let both AMO sizes share the operators
   wire [reg_data_width_p-1:0] fwd_data = mem_fwd_data_li[0+:reg_data_width_p];
   wire [reg_data_width_p-1:0] amo_reg = word_not_dword ? {2{fwd_data[0+:word_width_gp]}} : fwd_data;
   wire [reg_data_width_p-1:0] amo_mem = mem_rev_data_o[0+:reg_data_width_p];
   logic [reg_data_width_p-1:0] amo_result;
   always_comb
-    // Like bsg_cache, but with the support bit in the items. It is constant there, so constant
-    //   folding removes the unsupported operators
+    // The constant support bits remove unsupported operators
     unique case ({1'b1, mem_fwd_header_li.subop})
       {amo_support_p[e_bedrock_amoswap], e_bedrock_amoswap}: amo_result = amo_reg;
       {amo_support_p[e_bedrock_amoand] , e_bedrock_amoand }: amo_result = amo_reg & amo_mem;
@@ -174,7 +166,7 @@ module bp_me_bedrock_register
       default                                              : amo_result = '0;
     endcase
 
-  // Replicated data is in place for either word, and a word write keeps the other one
+  // Word writes keep the other word
   logic [reg_data_width_p-1:0] wdata_lo, reg_data;
   bsg_bus_pack
    #(.in_width_p(reg_data_width_p), .unit_width_p(word_width_gp))
