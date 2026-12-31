@@ -50,7 +50,7 @@
       logic                                    sfence_vma;                                         \
       logic                                    fencei;                                             \
       logic                                    csrw;                                               \
-      logic                                    last;                                               \
+      logic                                    next_v;                                             \
                                                                                                    \
       logic [vaddr_width_mp-1:0]               pc;                                                 \
       rv64_instr_s                             instr;                                              \
