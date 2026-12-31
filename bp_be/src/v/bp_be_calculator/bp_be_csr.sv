@@ -36,7 +36,6 @@ module bp_be_csr
    , input                                   s_external_irq_i
    , output logic                            irq_pending_o
    , output logic                            irq_waiting_o
-   , output logic                            seip_o
 
    // The final commit packet
    , output logic [commit_pkt_width_lp-1:0]  commit_pkt_o
@@ -322,6 +321,13 @@ module bp_be_csr
   wire [rv64_reg_data_width_gp-1:0] csr_data_li = retire_pkt_cast_i.data;
   wire [rv64_csr_addr_width_gp-1:0] csr_addr_li = retire_pkt_cast_i.instr.t.itype.imm12;
   wire [rv64_funct3_width_gp-1:0]   csr_func_li = retire_pkt_cast_i.instr.t.itype.funct3;
+
+  // CSRRS and CSRRC modify the software bit of SEIP, not the line that reads OR into it.
+  //   rs1 is in eaddr; an immediate doesn't reach bit 9
+  wire rs1_seip_li = ~csr_func_li[2] & retire_pkt_cast_i.eaddr[9];
+  wire mip_seip_li = ~csr_func_li[1]
+    ? csr_data_li[9]
+    : csr_func_li[0] ? (mip_lo.seip & ~rs1_seip_li) : (mip_lo.seip | rs1_seip_li);
 
   wire csr_fany_li = csr_addr_li inside {`CSR_ADDR_FCSR, `CSR_ADDR_FFLAGS, `CSR_ADDR_FRM};
   wire instr_fany_li = retire_pkt_cast_i.instr.t.rtype.opcode inside
@@ -670,7 +676,7 @@ module bp_be_csr
         {1'b1, `CSR_ADDR_MIE          }: mie_li = csr_data_li;
         {1'b1, `CSR_ADDR_MTVEC        }: mtvec_li = csr_data_li;
         {1'b1, `CSR_ADDR_MCOUNTEREN   }: mcounteren_li = csr_data_li;
-        {1'b1, `CSR_ADDR_MIP          }: mip_li = csr_data_li;
+        {1'b1, `CSR_ADDR_MIP          }: begin mip_li = csr_data_li; mip_li.seip = mip_seip_li; end
         {1'b1, `CSR_ADDR_MSCRATCH     }: mscratch_li = csr_data_li;
         {1'b1, `CSR_ADDR_MEPC         }: mepc_li = csr_data_li;
         {1'b1, `CSR_ADDR_MCAUSE       }: mcause_li = csr_data_li;
@@ -851,9 +857,6 @@ module bp_be_csr
       ,`CSR_ADDR_FCSR : csr_r_data_o = csr_data_lo | fflags_acc_i;
       default: csr_r_data_o = csr_data_lo;
     endcase
-
-  // The software bit alone, for instructions that modify MIP
-  assign seip_o = mip_lo.seip;
 
   assign commit_pkt_cast_o.npc_w_v           = |{retire_pkt_cast_i.special, retire_pkt_cast_i.exception};
   assign commit_pkt_cast_o.queue_v           = retire_pkt_cast_i.queue_v & ~|retire_pkt_cast_i.exception;
