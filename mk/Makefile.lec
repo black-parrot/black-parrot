@@ -1,0 +1,34 @@
+## Logic equivalence checking of refactors, included by the top-level Makefile:
+##
+##   make lec LEC_TOP=bp_be_pipe_int
+##   make lec LEC_TOP=bp_be_scoreboard LEC_PARAMS="num_rs_p=3" LEC_BASE=origin/master
+##
+## compares a module at LEC_BASE with the working tree. ci/lec.sh documents the
+## verdicts, exit status and LEC_TIMEOUT, LEC_BLACKBOX and LEC_JOBS.
+
+# Module, and values for its parameters ("name=value ...")
+LEC_TOP    ?=
+LEC_PARAMS ?=
+# Git ref with the behaviour to keep
+LEC_BASE   ?= HEAD
+# eqy (Yosys) or kepler (Kepler-Formal)
+LEC_ENGINE ?= eqy
+# lec.regress: 1 to fail on anything that isn't proven equivalent
+LEC_STRICT ?= 0
+
+# Passed on to ci/lec.sh when set on the command line
+export LEC_TIMEOUT LEC_BLACKBOX LEC_JOBS
+
+lec_env = PATH="$(BP_TOOLS_INSTALL_DIR)/bin:$$PATH"
+
+.PHONY: lec lec.regress lec.test
+
+lec: ## checks that LEC_TOP behaves the same as at LEC_BASE
+	$(if $(LEC_TOP),,$(error set LEC_TOP to the module to check))
+	@$(lec_env) $(TOP)/ci/lec.sh $(LEC_ENGINE) $(LEC_BASE) $(CFG) $(LEC_TOP) $(LEC_PARAMS)
+
+lec.regress: ## runs lec on every module in ci/lec.list
+	@$(lec_env) $(TOP)/ci/lec_regress.sh $(LEC_ENGINE) $(LEC_BASE) $(CFG) $(LEC_STRICT)
+
+lec.test: ## checks lec itself: a good refactor has to pass, broken ones have to fail
+	@$(lec_env) $(TOP)/ci/lec_test.sh $(LEC_ENGINE)
