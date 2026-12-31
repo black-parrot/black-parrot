@@ -105,6 +105,7 @@ module bp_be_director
   assign npc_wide_o   = npc_wide_v;
   assign poison_isd_o = npc_mismatch_v;
 
+  wire branch_clear_li = fe_cmd_v_li | commit_pkt_cast_i.npc_w_v;
   logic btaken_pending, attaboy_pending;
   bsg_dff_reset_set_clear
    #(.width_p(2), .clear_over_set_p(1))
@@ -113,9 +114,7 @@ module bp_be_director
      ,.reset_i(reset_i)
 
      ,.set_i({br_pkt_cast_i.btaken, br_pkt_cast_i.branch})
-     // A flush also clears the pending branch. Otherwise, the director sends an
-     //   attaboy with the metadata of the branch before it
-     ,.clear_i({2{fe_cmd_v_li | commit_pkt_cast_i.npc_w_v}})
+     ,.clear_i({branch_clear_li, branch_clear_li})
      ,.data_o({btaken_pending, attaboy_pending})
      );
   wire last_instr_was_branch = attaboy_pending | br_pkt_cast_i.branch;
