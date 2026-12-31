@@ -18,3 +18,5 @@ libs_bsg: libs
 	# Placeholder
 
 include $(TOP)/ci/ci.mk
+
+include $(BP_MK_DIR)/Makefile.lec

@@ -61,7 +61,7 @@ extern "C" int cosim_step(dromajo_cosim_state_t *dromajo_pointer,
             verbose);
 }
 
-extern "C" int cosim_trap(dromajo_cosim_state_t *dromajo_pointer, int hartid, int cause) {
+extern "C" int cosim_trap(dromajo_cosim_state_t *dromajo_pointer, int hartid, int64_t cause) {
     bool verbose = false;
 
     dromajo_cosim_raise_trap(dromajo_pointer, hartid, cause, verbose);

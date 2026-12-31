@@ -45,6 +45,7 @@
   localparam cfg_unused_00_gp           = (dev_addr_width_gp)'('h0_0000);
   localparam cfg_reg_freeze_gp          = (dev_addr_width_gp)'('h0_0008);
   localparam cfg_reg_npc_gp             = (dev_addr_width_gp)'('h0_0010);
+  localparam cfg_reg_npc_match_gp       = (dev_addr_width_gp)'('b0000_0000_0000_0001_0???);
   localparam cfg_reg_core_id_gp         = (dev_addr_width_gp)'('h0_0018);
   localparam cfg_reg_did_gp             = (dev_addr_width_gp)'('h0_0020);
   localparam cfg_reg_cord_gp            = (dev_addr_width_gp)'('h0_0028);

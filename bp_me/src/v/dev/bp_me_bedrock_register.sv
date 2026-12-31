@@ -11,6 +11,8 @@
  *   read/write which is compatible (although suboptimal) for asynchronous
  *   registers.
  *
+ *   Supports 32/64-bit accesses. Writes occur as the response is accepted.
+ *
  */
 
 `include "bp_common_defines.svh"
@@ -32,6 +34,8 @@ module bp_me_bedrock_register
    , parameter reg_size_width_p = `BSG_WIDTH(`BSG_SAFE_CLOG2(reg_data_width_p/8))
    // The number of registers to control
    , parameter els_p = 1
+   // Mask of supported AMOs, by subop (no LR/SC)
+   , parameter [31:0] amo_support_p = '0
 
    // We would like to use unpacked here, but Verilator 4.202 does not support it
    // Unsupported tristate construct: INITITEM
@@ -39,6 +43,7 @@ module bp_me_bedrock_register
    ////   e.g. localparam int base_addr_lp [1:0] = '{0xf00bad, 0x00cafe}
    //// Can also accept pattern matches such as 0x8???
    //, parameter int base_addr_p [els_p-1:0] = '{0}
+   // Leave the low 3 bits open to match both words
    , parameter [els_p-1:0][reg_addr_width_p-1:0] base_addr_p = '0
    )
   (input                                            clk_i
@@ -94,7 +99,11 @@ module bp_me_bedrock_register
 
   logic v_r;
   wire wr_not_rd = mem_fwd_header_li.msg_type == e_bedrock_mem_wr;
-  wire rd_not_wr = mem_fwd_header_li.msg_type == e_bedrock_mem_rd;
+  // AMOs with rd=x0 are sent as writes
+  wire amo_op = (mem_fwd_header_li.msg_type inside {e_bedrock_mem_wr, e_bedrock_mem_amo})
+                & (mem_fwd_header_li.subop != e_bedrock_store);
+  wire amo_not_rd = amo_op & amo_support_p[mem_fwd_header_li.subop];
+  wire word_not_dword = mem_fwd_header_li.size < e_bedrock_msg_size_8;
   wire v_n = mem_fwd_v_li & ~v_r;
   logic [els_p-1:0] r_v_r;
   bsg_dff_reset_set_clear
@@ -108,6 +117,7 @@ module bp_me_bedrock_register
      ,.data_o({v_r, r_v_r})
      );
 
+  // Used from the cycle after r_v_o, so registers must latch the last read
   logic [reg_data_width_p-1:0] rdata_lo;
   bsg_mux_one_hot
    #(.width_p(reg_data_width_p), .els_p(els_p))
@@ -118,15 +128,64 @@ module bp_me_bedrock_register
      );
 
   logic [els_p-1:0] addr_match;
-  wire reg_write = mem_fwd_v_li & ~v_r &  wr_not_rd;
-  wire reg_read  = mem_fwd_v_li & ~v_r & ~wr_not_rd;
-  wire [reg_data_width_p-1:0] reg_data = mem_fwd_data_li;
+  wire reg_write = mem_fwd_yumi_li & (wr_not_rd | amo_not_rd);
+  wire reg_read  = mem_fwd_v_li & ~v_r & (~wr_not_rd | amo_not_rd | word_not_dword);
   wire [reg_addr_width_p-1:0] reg_addr = mem_fwd_header_li.addr;
   wire [reg_size_width_p-1:0] reg_size = mem_fwd_header_li.size;
   for (genvar i = 0; i < els_p; i++)
     begin : abcd
         assign addr_match[i] = (reg_addr inside {base_addr_p[i]});
     end
+
+  bsg_bus_pack
+   #(.in_width_p(reg_data_width_p), .out_width_p(bedrock_fill_width_p), .unit_width_p(word_width_gp))
+   rev_bus_pack
+    (.data_i(rdata_lo)
+     ,.sel_i(reg_addr[2])
+     ,.size_i(~word_not_dword)
+     ,.data_o(mem_rev_data_o)
+     );
+
+  // Replicated words let both AMO sizes share the operators
+  wire [reg_data_width_p-1:0] fwd_data = mem_fwd_data_li[0+:reg_data_width_p];
+  wire [reg_data_width_p-1:0] amo_reg = word_not_dword ? {2{fwd_data[0+:word_width_gp]}} : fwd_data;
+  wire [reg_data_width_p-1:0] amo_mem = mem_rev_data_o[0+:reg_data_width_p];
+  logic [reg_data_width_p-1:0] amo_result;
+  always_comb
+    // The constant support bits remove unsupported operators
+    unique case ({1'b1, mem_fwd_header_li.subop})
+      {amo_support_p[e_bedrock_amoswap], e_bedrock_amoswap}: amo_result = amo_reg;
+      {amo_support_p[e_bedrock_amoand] , e_bedrock_amoand }: amo_result = amo_reg & amo_mem;
+      {amo_support_p[e_bedrock_amoor]  , e_bedrock_amoor  }: amo_result = amo_reg | amo_mem;
+      {amo_support_p[e_bedrock_amoxor] , e_bedrock_amoxor }: amo_result = amo_reg ^ amo_mem;
+      {amo_support_p[e_bedrock_amoadd] , e_bedrock_amoadd }: amo_result = amo_reg + amo_mem;
+      {amo_support_p[e_bedrock_amomin] , e_bedrock_amomin }: amo_result = ($signed(amo_reg) < $signed(amo_mem)) ? amo_reg : amo_mem;
+      {amo_support_p[e_bedrock_amomax] , e_bedrock_amomax }: amo_result = ($signed(amo_reg) > $signed(amo_mem)) ? amo_reg : amo_mem;
+      {amo_support_p[e_bedrock_amominu], e_bedrock_amominu}: amo_result = (amo_reg < amo_mem) ? amo_reg : amo_mem;
+      {amo_support_p[e_bedrock_amomaxu], e_bedrock_amomaxu}: amo_result = (amo_reg > amo_mem) ? amo_reg : amo_mem;
+      default                                              : amo_result = '0;
+    endcase
+
+  // Word writes keep the other word
+  logic [reg_data_width_p-1:0] wdata_lo, reg_data;
+  bsg_bus_pack
+   #(.in_width_p(reg_data_width_p), .unit_width_p(word_width_gp))
+   fwd_bus_pack
+    (.data_i(amo_not_rd ? amo_result : fwd_data)
+     ,.sel_i('0)
+     ,.size_i(~word_not_dword)
+     ,.data_o(wdata_lo)
+     );
+
+  wire [1:0] wmask = word_not_dword ? (2'b01 << reg_addr[2]) : 2'b11;
+  bsg_mux_segmented
+   #(.segments_p(2), .segment_width_p(word_width_gp))
+   wdata_mux
+    (.data0_i(rdata_lo)
+     ,.data1_i(wdata_lo)
+     ,.sel_i(wmask)
+     ,.data_o(reg_data)
+     );
 
   assign r_v_o = {els_p{reg_read}} & addr_match;
   assign w_v_o = {els_p{reg_write}} & addr_match;
@@ -138,22 +197,13 @@ module bp_me_bedrock_register
   assign mem_rev_v_o = v_r;
   assign mem_fwd_yumi_li = mem_rev_ready_and_i & mem_rev_v_o;
 
-  localparam sel_width_lp = `BSG_SAFE_CLOG2(reg_data_width_p>>3);
-  localparam size_width_lp = `BSG_SAFE_CLOG2(sel_width_lp);
-  bsg_bus_pack
-   #(.in_width_p(reg_data_width_p), .out_width_p(bedrock_fill_width_p))
-   fwd_bus_pack
-    (.data_i(rdata_lo)
-     ,.sel_i('0) // We are aligned
-     ,.size_i(mem_rev_header_cast_o.size[0+:size_width_lp])
-     ,.data_o(mem_rev_data_o)
-     );
-
   // synopsys translate_off
   always_ff @(negedge clk_i)
     begin
-      assert(reset_i !== '0 || ~mem_fwd_v_li | (v_r | ~wr_not_rd | (|w_v_o)) | (v_r | ~rd_not_wr | (|r_v_o)))
+      assert(reset_i !== '0 || ~mem_fwd_v_li || (|addr_match))
         else $error("Command to non-existent register: %x", addr_o);
+      assert(reset_i !== '0 || ~mem_fwd_v_li || ~amo_op || amo_not_rd)
+        else $error("Unsupported AMO %0d: %x", mem_fwd_header_li.subop, addr_o);
     end
   // synopsys translate_on
 
