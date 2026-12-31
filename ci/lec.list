@@ -1,0 +1,11 @@
+# Modules `make lec.regress` checks: <module> [<parameter>=<value> ...]
+# These are the ones the Yosys flow proves within a minute or so each.
+bp_be_pipe_int
+bp_be_pipe_long
+bp_be_csr
+bp_be_scoreboard num_rs_p=3
+bp_be_cmd_queue
+bp_be_detector
+bp_be_director
+bp_be_instr_decoder
+bp_be_issue_queue
