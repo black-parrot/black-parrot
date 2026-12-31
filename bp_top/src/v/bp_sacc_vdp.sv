@@ -111,8 +111,8 @@ module bp_sacc_vdp
   wire [paddr_width_p-1:0] spm_external_addr = addr_lo;
 
   // SPM
-  // External accesses go first. bp_me_bedrock_register never issues them back to back, so the
-  //   accelerator waits at most one cycle per access
+  // External accesses go first. bp_me_bedrock_register issues at most two in a row (a 32-bit store
+  //   reads the word before it writes it), so the accelerator waits at most two cycles per access
   wire spm_external_v_li = spm_external_r_v_li | spm_external_w_v_li;
   wire [paddr_width_p-1:0] spm_selected_addr =
     spm_external_v_li ? spm_external_addr : spm_internal_addr;
