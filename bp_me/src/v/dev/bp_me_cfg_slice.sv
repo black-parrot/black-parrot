@@ -70,7 +70,7 @@ module bp_me_cfg_slice
      ,.base_addr_p({cfg_reg_cord_gp, cfg_reg_did_gp, cfg_reg_host_did_gp, cfg_reg_hio_mask_gp
                     ,cfg_reg_cce_mode_gp, cfg_reg_dcache_mode_gp, cfg_reg_icache_mode_gp
                     ,cfg_mem_cce_ucode_match_gp
-                    ,cfg_reg_npc_gp, cfg_reg_freeze_gp
+                    ,cfg_reg_npc_match_gp, cfg_reg_freeze_gp
                     })
      )
    cfgs_register

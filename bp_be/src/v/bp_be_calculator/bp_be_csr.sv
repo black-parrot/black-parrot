@@ -326,8 +326,6 @@ module bp_be_csr
   wire instr_fany_li = retire_pkt_cast_i.instr.t.rtype.opcode inside
   {`RV64_FLOAD_OP, `RV64_FMADD_OP, `RV64_FMSUB_OP, `RV64_FNMADD_OP, `RV64_FNMSUB_OP, `RV64_FP_OP};
 
-  wire [`BSG_SAFE_CLOG2(num_pmp_p)-1:0] pmpaddr_sel_li = csr_addr_li - `CSR_ADDR_PMPCFG0;
-
   logic enter_debug, exit_debug;
   bsg_dff_reset_set_clear
    #(.width_p(1))
@@ -342,9 +340,9 @@ module bp_be_csr
 
   // Loads the boot PC (cfg npc) during reset as well as while frozen, so a
   //   core whose freeze is low out of reset boots from npc, not from 0
-  logic [vaddr_width_p-1:0] apc_n, apc_r;
+  logic [pc_addr_width_p-1:0] apc_n, apc_r;
   bsg_dff
-   #(.width_p(vaddr_width_p))
+   #(.width_p(pc_addr_width_p))
    apc_reg
     (.clk_i(clk_i)
 
@@ -362,29 +360,30 @@ module bp_be_csr
      ,.data_i(cfg_npc_n)
      ,.data_o(cfg_npc_r)
      );
+  wire [pc_addr_width_p-1:0] cfg_npc = `BSG_SIGN_EXTEND(cfg_npc_r, pc_addr_width_p);
   // This currently depends on specific offsets in the debug module which are
   //   compatible with the pulp-platform debug rom:
   // https://github.com/pulp-platform/riscv-dbg/blob/64f48cd8ef3ed4269ab3dfcc32e8a137a871e3e1/src/dm_pkg.sv#L28
   // For now, assume that debug_halt_pc is 16 byte aligned to avoid another mux
-  wire [vaddr_width_p-1:0] debug_halt_pc      = {cfg_npc_r[vaddr_width_p-1:4], 4'b0000};
-  wire [vaddr_width_p-1:0] debug_resume_pc    = {cfg_npc_r[vaddr_width_p-1:4], 4'b0100};
-  wire [vaddr_width_p-1:0] debug_exception_pc = {cfg_npc_r[vaddr_width_p-1:4], 4'b1000};
+  wire [pc_addr_width_p-1:0] debug_halt_pc      = {cfg_npc[pc_addr_width_p-1:4], 4'b0000};
+  wire [pc_addr_width_p-1:0] debug_resume_pc    = {cfg_npc[pc_addr_width_p-1:4], 4'b0100};
+  wire [pc_addr_width_p-1:0] debug_exception_pc = {cfg_npc[pc_addr_width_p-1:4], 4'b1000};
 
   wire ret_v = |{retire_pkt_cast_i.special.dret, retire_pkt_cast_i.special.mret, retire_pkt_cast_i.special.sret};
 
-  wire [vaddr_width_p-1:0] ret_pc =
+  wire [pc_addr_width_p-1:0] ret_pc =
     retire_pkt_cast_i.special.sret
     ? sepc_lo
     : retire_pkt_cast_i.special.mret
       ? mepc_lo
       : dpc_lo;
-  wire [vaddr_width_p-1:0] tvec_pc =
+  wire [pc_addr_width_p-1:0] tvec_pc =
     is_debug_mode ? debug_exception_pc
     : (priv_mode_n == `PRIV_MODE_S)
       ? {stvec_lo.base, 2'b00}
       : {mtvec_lo.base, 2'b00};
 
-  wire [vaddr_width_p-1:0] core_npc =
+  wire [pc_addr_width_p-1:0] core_npc =
     (exception_v_lo | interrupt_v_lo)
     ? tvec_pc
     : ret_v
@@ -439,9 +438,9 @@ module bp_be_csr
   wire [dword_width_gp-1:0] tval_li = (exception_ecode_li inside {2})
     ? retire_pkt_cast_i.instr
     : (exception_ecode_li inside {0, 3})
-      ? `BSG_SIGN_EXTEND(apc_r, dword_width_gp)
+      ? `BSG_SIGN_EXTEND(apc_r, eaddr_width_p)
       : (exception_ecode_li inside {1, 4, 5, 6, 7, 12, 13, 15})
-        ? `BSG_SIGN_EXTEND(retire_pkt_cast_i.vaddr, dword_width_gp)
+        ? retire_pkt_cast_i.eaddr
         : '0;
 
   // Special case: legalize SATP. RISC-V defines that writing to an
@@ -579,7 +578,7 @@ module bp_be_csr
        ,{`CSR_ADDR_MHPMEVENT31  }: csr_data_lo = '0;
         {`CSR_ADDR_PMPCFG0      }: csr_data_lo = pmpcfg_lo[0+:8];
         {`CSR_ADDR_PMPCFG2      }: csr_data_lo = pmpcfg_lo[8+:8];
-        {`CSR_ADDR_PMPADDR      }: csr_data_lo = pmpaddr_lo[pmpaddr_sel_li];
+        {`CSR_ADDR_PMPADDR      }: csr_data_lo = pmpaddr_lo[csr_r_addr_i[3:0]];
         {`CSR_ADDR_DCSR         }: csr_data_lo = dcsr_lo;
         {`CSR_ADDR_DPC          }: csr_data_lo = dpc_lo;
         {`CSR_ADDR_DSCRATCH0    }: csr_data_lo = dscratch0_lo;
@@ -679,7 +678,7 @@ module bp_be_csr
         // illegal accesses are checked in decode, so we don't need to recheck here
         {1'b1, `CSR_ADDR_PMPCFG0      }: pmpcfg_li[0+:8] = csr_data_li;
         {1'b1, `CSR_ADDR_PMPCFG2      }: pmpcfg_li[8+:8] = csr_data_li;
-        {1'b1, `CSR_ADDR_PMPADDR      }: pmpaddr_li[pmpaddr_sel_li] = csr_data_li;
+        {1'b1, `CSR_ADDR_PMPADDR      }: pmpaddr_li[csr_addr_li[3:0]] = csr_data_li;
         {1'b1, `CSR_ADDR_DCSR         }: dcsr_li = csr_data_li;
         {1'b1, `CSR_ADDR_DPC          }: dpc_li = csr_data_li;
         {1'b1, `CSR_ADDR_DSCRATCH0    }: dscratch0_li = csr_data_li;
@@ -697,7 +696,7 @@ module bp_be_csr
               mstatus_li.mpie      = mstatus_lo.mie;
               mstatus_li.mie       = 1'b0;
 
-              mepc_li              = `BSG_SIGN_EXTEND(apc_r, dword_width_gp);
+              mepc_li              = `BSG_SIGN_EXTEND(apc_r, eaddr_width_p);
               mtval_li             = '0;
               mcause_li._interrupt = 1'b1;
               mcause_li.ecode      = m_interrupt_icode_li;
@@ -712,7 +711,7 @@ module bp_be_csr
               mstatus_li.spie      = mstatus_lo.sie;
               mstatus_li.sie       = 1'b0;
 
-              sepc_li              = `BSG_SIGN_EXTEND(apc_r, dword_width_gp);
+              sepc_li              = `BSG_SIGN_EXTEND(apc_r, eaddr_width_p);
               stval_li             = '0;
               scause_li._interrupt = 1'b1;
               scause_li.ecode      = s_interrupt_icode_li;
@@ -735,7 +734,7 @@ module bp_be_csr
               mstatus_li.spie      = mstatus_lo.sie;
               mstatus_li.sie       = 1'b0;
 
-              sepc_li              = `BSG_SIGN_EXTEND(apc_r, dword_width_gp);
+              sepc_li              = `BSG_SIGN_EXTEND(apc_r, eaddr_width_p);
               stval_li             = tval_li;
 
               scause_li._interrupt = 1'b0;
@@ -751,7 +750,7 @@ module bp_be_csr
               mstatus_li.mpie      = mstatus_lo.mie;
               mstatus_li.mie       = 1'b0;
 
-              mepc_li              = `BSG_SIGN_EXTEND(apc_r, dword_width_gp);
+              mepc_li              = `BSG_SIGN_EXTEND(apc_r, eaddr_width_p);
               mtval_li             = tval_li;
 
               mcause_li._interrupt = 1'b0;
@@ -769,22 +768,22 @@ module bp_be_csr
       else if (retire_pkt_cast_i.exception._interrupt & d_interrupt_icode_v_li & dgie)
         begin
           enter_debug    = 1'b1;
-          dpc_li         = `BSG_SIGN_EXTEND(apc_r, dword_width_gp);
+          dpc_li         = `BSG_SIGN_EXTEND(apc_r, eaddr_width_p);
           dcsr_li.cause  = 3; // Debugger
           dcsr_li.prv    = priv_mode_r;
         end
       else if (retire_pkt_cast_i.special.dbreak)
         begin
           enter_debug    = 1'b1;
-          dpc_li         = `BSG_SIGN_EXTEND(apc_r, dword_width_gp);
+          dpc_li         = `BSG_SIGN_EXTEND(apc_r, eaddr_width_p);
           dcsr_li.cause  = 1; // Ebreak
           dcsr_li.prv    = priv_mode_r;
         end
-      // Always break in single step mode
-      else if (retire_pkt_cast_i.queue_v & dcsr_lo.step)
+      // Always break in single step mode, after an instruction or at a trap
+      else if ((retire_pkt_cast_i.queue_v | exception_v_lo) & dcsr_lo.step)
         begin
           enter_debug    = 1'b1;
-          dpc_li         = `BSG_SIGN_EXTEND(core_npc, dword_width_gp);
+          dpc_li         = `BSG_SIGN_EXTEND(core_npc, eaddr_width_p);
           dcsr_li.cause  = 4;
           dcsr_li.prv    = priv_mode_r;
         end
@@ -857,7 +856,7 @@ module bp_be_csr
   assign commit_pkt_cast_o.count             = retire_pkt_cast_i.count;
   assign commit_pkt_cast_o.pc                = apc_r;
   assign commit_pkt_cast_o.npc               = apc_n;
-  assign commit_pkt_cast_o.vaddr             = retire_pkt_cast_i.vaddr;
+  assign commit_pkt_cast_o.vaddr             = retire_pkt_cast_i.eaddr;
   assign commit_pkt_cast_o.instr             = retire_pkt_cast_i.instr;
   assign commit_pkt_cast_o.pte_leaf          = retire_pkt_cast_i.data;
   assign commit_pkt_cast_o.priv_n            = priv_mode_n;

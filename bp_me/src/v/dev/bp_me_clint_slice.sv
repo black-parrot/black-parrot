@@ -49,7 +49,7 @@ module bp_me_clint_slice
 
   `declare_bp_cfg_bus_s(vaddr_width_p, hio_width_p, core_id_width_p, cce_id_width_p, lce_id_width_p, did_width_p);
   `declare_bp_bedrock_if(paddr_width_p, lce_id_width_p, cce_id_width_p, did_width_p, lce_assoc_p);
-  `declare_bp_memory_map(paddr_width_p, caddr_width_p);
+  `declare_bp_memory_map(paddr_width_p, daddr_width_p);
   `bp_cast_i(bp_cfg_bus_s, cfg_bus);
 
   localparam reg_els_lp = 6;
@@ -65,7 +65,7 @@ module bp_me_clint_slice
      ,.reg_data_width_p(dword_width_gp)
      ,.reg_addr_width_p(dev_addr_width_gp)
      ,.els_p(reg_els_lp)
-     ,.base_addr_p({debug_reg_match_addr_gp, plic_reg_match_addr_gp, mtime_reg_addr_gp, mtimesel_reg_match_addr_gp, mtimecmp_reg_match_addr_gp, mipi_reg_match_addr_gp})
+     ,.base_addr_p({debug_reg_match_addr_gp, plic_reg_match_addr_gp, mtime_reg_match_addr_gp, mtimesel_reg_match_addr_gp, mtimecmp_reg_match_addr_gp, mipi_reg_match_addr_gp})
      )
    clints_register
     (.*
@@ -91,48 +91,51 @@ module bp_me_clint_slice
      ,.data_o(mtimesel_r)
      );
 
-  // 8:1 downsample
-  logic clk_ds_lo;
-  bsg_counter_clock_downsample
-   #(.width_p(3))
+  // 16:1 downsample
+  logic ds_tick_lo;
+  bsg_strobe
+   #(.width_p(4))
    ds
+    (.clk_i(clk_i)
+     ,.reset_r_i(reset_i)
+
+     ,.init_val_r_i('1)
+     ,.strobe_r_o(ds_tick_lo)
+     );
+
+  // clk_i must be more than twice as fast as rt_clk_i
+  logic rt_clk_sync_lo;
+  bsg_sync_sync
+   #(.width_p(1))
+   rtc_sync
+    (.oclk_i(clk_i)
+     ,.iclk_data_i(rt_clk_i)
+     ,.oclk_data_o(rt_clk_sync_lo)
+     );
+
+  logic rtc_tick_lo;
+  bsg_edge_detect
+   #(.falling_not_rising_p(0))
+   rtc_edge
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
 
-     ,.val_i(3'b111)
-     ,.clk_r_o(clk_ds_lo)
+     ,.sig_i(rt_clk_sync_lo)
+     ,.detect_o(rtc_tick_lo)
      );
 
-  logic rt_clk_lo;
-  bsg_mux
-   #(.width_p(1), .els_p(4), .harden_p(1))
-   rtc_mux
-    (.data_i({1'b0, rt_clk_i, clk_ds_lo, clk_i})
-     ,.sel_i(mtimesel_r)
-     ,.data_o(rt_clk_lo)
-     );
-
-  logic [dword_width_gp-1:0] mtime_gray_r;
-  bsg_async_ptr_gray
-   #(.lg_size_p(dword_width_gp))
-   mtime_gray
-    (.w_clk_i(rt_clk_lo)
-     ,.w_reset_i(reset_i)
-     ,.w_inc_i(1'b1) // Can enable / disable through mtimesel
-     ,.r_clk_i(clk_i)
-     ,.w_ptr_binary_r_o()
-     ,.w_ptr_gray_r_o()
-     ,.w_ptr_gray_r_rsync_o(mtime_gray_r)
-     );
-  // Cannot write the RTC. If needed, raise an issue
-  wire unused = mtime_w_v_li;
-
+  wire [3:0] mtime_tick_li = {1'b0, rtc_tick_lo, ds_tick_lo, 1'b1};
   logic [dword_width_gp-1:0] mtime_r;
-  bsg_gray_to_binary
+  wire [dword_width_gp-1:0] mtime_n = mtime_w_v_li ? data_lo : (mtime_r + 1'b1);
+  bsg_dff_reset_en
    #(.width_p(dword_width_gp))
-   g2b
-    (.gray_i(mtime_gray_r)
-     ,.binary_o(mtime_r)
+   mtime_reg
+    (.clk_i(clk_i)
+     ,.reset_i(reset_i)
+
+     ,.en_i(mtime_w_v_li | mtime_tick_li[mtimesel_r])
+     ,.data_i(mtime_n)
+     ,.data_o(mtime_r)
      );
 
   logic [dword_width_gp-1:0] mtimecmp_r;

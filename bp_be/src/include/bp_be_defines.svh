@@ -50,6 +50,7 @@
       logic                                    sfence_vma;                                         \
       logic                                    fencei;                                             \
       logic                                    csrw;                                               \
+      logic                                    next_v;                                             \
                                                                                                    \
       logic [vaddr_width_mp-1:0]               pc;                                                 \
       rv64_instr_s                             instr;                                              \
@@ -66,7 +67,7 @@
       logic                                    queue_v;                                            \
       logic                                    ispec_v;                                            \
       logic                                    nspec_v;                                            \
-      logic [vaddr_width_mp-1:0]               pc;                                                 \
+      logic [pc_addr_width_p-1:0]              pc;                                                 \
       rv64_instr_s                             instr;                                              \
       logic [fetch_ptr_mp-1:0]                 count;                                              \
       logic [issue_ptr_mp-1:0]                 size;                                               \
@@ -82,7 +83,7 @@
     typedef struct packed                                                                          \
     {                                                                                              \
       logic                                    v;                                                  \
-      logic [vaddr_width_mp-1:0]               pc;                                                 \
+      logic [pc_addr_width_p-1:0]              pc;                                                 \
       rv64_instr_s                             instr;                                              \
       bp_be_decode_s                           decode;                                             \
       logic [fetch_ptr_mp-1:0]                 count;                                              \
@@ -125,7 +126,7 @@
       logic                      branch;                                                           \
       logic                      btaken;                                                           \
       logic                      bspec;                                                            \
-      logic [vaddr_width_mp-1:0] npc;                                                              \
+      logic [pc_addr_width_p-1:0] npc;                                                             \
     }  bp_be_branch_pkt_s;                                                                         \
                                                                                                    \
     typedef struct packed                                                                          \
@@ -133,8 +134,8 @@
       logic                      v;                                                                \
       logic                      queue_v;                                                          \
       logic                      instret;                                                          \
-      logic [vaddr_width_mp-1:0] npc;                                                              \
-      logic [vaddr_width_mp-1:0] vaddr;                                                            \
+      logic [pc_addr_width_p-1:0] npc;                                                             \
+      logic [eaddr_width_p-1:0] eaddr;                                                             \
       logic [dpath_width_gp-1:0] data;                                                             \
       rv64_instr_s               instr;                                                            \
       logic [fetch_ptr_mp-1:0]   count;                                                            \
@@ -165,8 +166,8 @@
       logic                           instret;     /* High if instruction successfully retired */  \
       logic [fetch_ptr_mp-1:0]        count;                                                       \
       logic [issue_ptr_mp-1:0]        size;                                                        \
-      logic [vaddr_width_mp-1:0]      pc;          /* PC of the committing instruction */          \
-      logic [vaddr_width_mp-1:0]      npc;         /* Next Program Counter */                      \
+      logic [pc_addr_width_p-1:0]     pc;          /* PC of the committing instruction */          \
+      logic [pc_addr_width_p-1:0]     npc;         /* Next Program Counter */                      \
       logic [vaddr_width_mp-1:0]      vaddr;       /* Virtual address or faulting addr */          \
       rv64_instr_s                    instr;       /* 32-bit RISC-V instruction payload */         \
       bp_be_pte_leaf_s                pte_leaf;                                                    \
@@ -239,12 +240,12 @@
   `define declare_bp_be_if_widths(vaddr_width_mp, paddr_width_mp, asid_width_mp, branch_metadata_fwd_width_mp, fetch_ptr_mp, issue_ptr_mp) \
   , localparam preissue_pkt_width_lp = `bp_be_preissue_pkt_width(issue_ptr_mp) \
   , localparam issue_pkt_width_lp = `bp_be_issue_pkt_width(vaddr_width_mp, branch_metadata_fwd_width_mp, fetch_ptr_mp, issue_ptr_mp) \
-  , localparam dispatch_pkt_width_lp = `bp_be_dispatch_pkt_width(vaddr_width_mp, fetch_ptr_mp, issue_ptr_mp) \
-  , localparam reservation_width_lp = `bp_be_reservation_width(vaddr_width_mp, fetch_ptr_mp, issue_ptr_mp) \
-  , localparam branch_pkt_width_lp = `bp_be_branch_pkt_width(vaddr_width_mp) \
-  , localparam retire_pkt_width_lp = `bp_be_retire_pkt_width(vaddr_width_mp, fetch_ptr_mp, issue_ptr_mp) \
+  , localparam dispatch_pkt_width_lp = `bp_be_dispatch_pkt_width(pc_addr_width_p, fetch_ptr_mp, issue_ptr_mp) \
+  , localparam reservation_width_lp = `bp_be_reservation_width(pc_addr_width_p, fetch_ptr_mp, issue_ptr_mp) \
+  , localparam branch_pkt_width_lp = `bp_be_branch_pkt_width(pc_addr_width_p) \
+  , localparam retire_pkt_width_lp = `bp_be_retire_pkt_width(pc_addr_width_p, eaddr_width_p, fetch_ptr_mp, issue_ptr_mp) \
   , localparam pte_leaf_width_lp = `bp_be_pte_leaf_width(paddr_width_mp) \
-  , localparam commit_pkt_width_lp = `bp_be_commit_pkt_width(vaddr_width_mp, paddr_width_mp, fetch_ptr_mp, issue_ptr_mp) \
+  , localparam commit_pkt_width_lp = `bp_be_commit_pkt_width(vaddr_width_mp, paddr_width_mp, pc_addr_width_p, fetch_ptr_mp, issue_ptr_mp) \
   , localparam wb_pkt_width_lp = `bp_be_wb_pkt_width(vaddr_width_mp) \
   , localparam trans_info_width_lp = `bp_be_trans_info_width(paddr_width_mp) \
   , localparam decode_info_width_lp = `bp_be_decode_info_width \
@@ -254,25 +255,25 @@
     (5+rv64_instr_width_gp+issue_ptr_mp)
 
   `define bp_be_issue_pkt_width(vaddr_width_mp, branch_metadata_fwd_width_mp, fetch_ptr_mp, issue_ptr_mp) \
-    (6+vaddr_width_mp+instr_width_gp+fetch_ptr_mp+issue_ptr_mp+$bits(bp_be_decode_s)+dpath_width_gp+branch_metadata_fwd_width_mp+13)
+    (6+vaddr_width_mp+instr_width_gp+fetch_ptr_mp+issue_ptr_mp+$bits(bp_be_decode_s)+dpath_width_gp+branch_metadata_fwd_width_mp+14)
 
-  `define bp_be_dispatch_pkt_width(vaddr_width_mp, fetch_ptr_mp, issue_ptr_mp) \
-    (4+vaddr_width_mp+rv64_instr_width_gp+fetch_ptr_mp+issue_ptr_mp+3*dpath_width_gp+$bits(bp_be_decode_s)+$bits(bp_be_exception_s)+$bits(bp_be_special_s))
+  `define bp_be_dispatch_pkt_width(pc_addr_width_mp, fetch_ptr_mp, issue_ptr_mp) \
+    (4+pc_addr_width_mp+rv64_instr_width_gp+fetch_ptr_mp+issue_ptr_mp+3*dpath_width_gp+$bits(bp_be_decode_s)+$bits(bp_be_exception_s)+$bits(bp_be_special_s))
 
-  `define bp_be_reservation_width(vaddr_width_mp, fetch_ptr_mp, issue_ptr_mp) \
-    (1+vaddr_width_mp+rv64_instr_width_gp+fetch_ptr_mp+issue_ptr_mp+$bits(bp_be_decode_s)+3*int_rec_width_gp+3*dp_rec_width_gp)
+  `define bp_be_reservation_width(pc_addr_width_mp, fetch_ptr_mp, issue_ptr_mp) \
+    (1+pc_addr_width_mp+rv64_instr_width_gp+fetch_ptr_mp+issue_ptr_mp+$bits(bp_be_decode_s)+3*int_rec_width_gp+3*dp_rec_width_gp)
 
-  `define bp_be_branch_pkt_width(vaddr_width_mp) \
-    (4+vaddr_width_mp)
+  `define bp_be_branch_pkt_width(pc_addr_width_mp) \
+    (4+pc_addr_width_mp)
 
-  `define bp_be_retire_pkt_width(vaddr_width_mp, fetch_ptr_mp, issue_ptr_mp) \
-    (5+dpath_width_gp+2*vaddr_width_mp+instr_width_gp+fetch_ptr_mp+issue_ptr_mp+$bits(bp_be_exception_s)+$bits(bp_be_special_s))
+  `define bp_be_retire_pkt_width(pc_addr_width_mp, eaddr_width_mp, fetch_ptr_mp, issue_ptr_mp) \
+    (5+dpath_width_gp+pc_addr_width_mp+eaddr_width_mp+instr_width_gp+fetch_ptr_mp+issue_ptr_mp+$bits(bp_be_exception_s)+$bits(bp_be_special_s))
 
   `define bp_be_pte_leaf_width(paddr_width_mp) \
     (paddr_width_mp-page_offset_width_gp+8)
 
-  `define bp_be_commit_pkt_width(vaddr_width_mp, paddr_width_mp, fetch_ptr_mp, issue_ptr_mp) \
-    (4+`bp_be_pte_leaf_width(paddr_width_mp)+3*vaddr_width_mp+instr_width_gp+fetch_ptr_mp+issue_ptr_mp+rv64_priv_width_gp+18)
+  `define bp_be_commit_pkt_width(vaddr_width_mp, paddr_width_mp, pc_addr_width_mp, fetch_ptr_mp, issue_ptr_mp) \
+    (4+`bp_be_pte_leaf_width(paddr_width_mp)+vaddr_width_mp+2*pc_addr_width_mp+instr_width_gp+fetch_ptr_mp+issue_ptr_mp+rv64_priv_width_gp+18)
 
   `define bp_be_wb_pkt_width(vaddr_width_mp) \
     (3+reg_addr_width_gp+dpath_width_gp+$bits(rv64_fflags_s))

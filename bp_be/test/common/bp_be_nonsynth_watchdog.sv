@@ -24,8 +24,8 @@ module bp_be_nonsynth_watchdog
   // snoop
   wire waiting = bp_be_top.director.is_wait;
   wire [core_id_width_p-1:0] mhartid = bp_be_top.cfg_bus_cast_i.core_id;
-  wire [vaddr_width_p-1:0] apc_r = bp_be_top.calculator.pipe_sys.csr.apc_r;
-  wire [vaddr_width_p-1:0] apc_n = bp_be_top.calculator.pipe_sys.csr.apc_n;
+  wire [pc_addr_width_p-1:0] apc_r = bp_be_top.calculator.pipe_sys.csr.apc_r;
+  wire [pc_addr_width_p-1:0] apc_n = bp_be_top.calculator.pipe_sys.csr.apc_n;
   wire instret = bp_be_top.commit_pkt.instret;
   wire wfi = bp_be_top.commit_pkt.wfi;
 
