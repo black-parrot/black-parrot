@@ -322,13 +322,6 @@ module bp_be_csr
   wire [rv64_csr_addr_width_gp-1:0] csr_addr_li = retire_pkt_cast_i.instr.t.itype.imm12;
   wire [rv64_funct3_width_gp-1:0]   csr_func_li = retire_pkt_cast_i.instr.t.itype.funct3;
 
-  // CSRRS and CSRRC modify the software bit of SEIP, not the line that reads OR into it.
-  //   rs1 is in eaddr; an immediate doesn't reach bit 9
-  wire rs1_seip_li = ~csr_func_li[2] & retire_pkt_cast_i.eaddr[9];
-  wire mip_seip_li = ~csr_func_li[1]
-    ? csr_data_li[9]
-    : csr_func_li[0] ? (mip_lo.seip & ~rs1_seip_li) : (mip_lo.seip | rs1_seip_li);
-
   wire csr_fany_li = csr_addr_li inside {`CSR_ADDR_FCSR, `CSR_ADDR_FFLAGS, `CSR_ADDR_FRM};
   wire instr_fany_li = retire_pkt_cast_i.instr.t.rtype.opcode inside
   {`RV64_FLOAD_OP, `RV64_FMADD_OP, `RV64_FMSUB_OP, `RV64_FNMADD_OP, `RV64_FNMSUB_OP, `RV64_FP_OP};
@@ -437,6 +430,14 @@ module bp_be_csr
   assign sip_wmask_li     = '{meip: 1'b0, seip: 1'b0
                               ,mtip: 1'b0, stip: 1'b0
                               ,msip: 1'b0, ssip: mideleg_lo.ssi
+                              ,default: '0
+                              };
+
+  // mip mask: reads OR the S-mode external line into SEIP, so CSRRS and CSRRC write SEIP
+  //   only when bit 9 of rs1 is set (rs1 is in eaddr; an immediate doesn't reach bit 9)
+  assign mip_wmask_li     = '{seip: ~csr_func_li[1] | (~csr_func_li[2] & retire_pkt_cast_i.eaddr[9])
+                              ,stip: 1'b1
+                              ,ssip: 1'b1
                               ,default: '0
                               };
   // 0, 3 -> instruction address
@@ -676,7 +677,7 @@ module bp_be_csr
         {1'b1, `CSR_ADDR_MIE          }: mie_li = csr_data_li;
         {1'b1, `CSR_ADDR_MTVEC        }: mtvec_li = csr_data_li;
         {1'b1, `CSR_ADDR_MCOUNTEREN   }: mcounteren_li = csr_data_li;
-        {1'b1, `CSR_ADDR_MIP          }: begin mip_li = csr_data_li; mip_li.seip = mip_seip_li; end
+        {1'b1, `CSR_ADDR_MIP          }: mip_li = (mip_lo & ~mip_wmask_li) | (csr_data_li & mip_wmask_li);
         {1'b1, `CSR_ADDR_MSCRATCH     }: mscratch_li = csr_data_li;
         {1'b1, `CSR_ADDR_MEPC         }: mepc_li = csr_data_li;
         {1'b1, `CSR_ADDR_MCAUSE       }: mcause_li = csr_data_li;
