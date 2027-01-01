@@ -145,7 +145,7 @@ the microcode instructions. There are four types of registers: GPRs, Flags, Spec
 There are eight 64-bit GPR registers, called r0, r1, r2, r3, r4, r5, r6, and r7. No special use
 is assigned to any of the GPRs.
 
-There are thirteen defined Flag registers, with encoding space to accomodate up to 16. The Flag
+There are sixteen defined Flag registers. The Flag
 registers may be read and written by the microcode, but are also read and written implicitly
 by certain specific microcode instructions or functional unit operations. The flag registers
 are:
@@ -163,6 +163,9 @@ are:
 * cff - block cached in F state, written by GAD
 * rf - replacement flag, request requires cache block replacement, written by GAD
 * uf - upgrade flag, written by GAD
+* arf - atomic request flag
+* anrf - atomic no return flag
+* rcf - 1 if request to coherent memory, written on pop request header
 
 Special registers provide access to fields in the CCE's internal MSHR, the flag registers when
 used as a single unit, and the sharer's vectors produced by the directory. The special registers are:
@@ -178,13 +181,13 @@ used as a single unit, and the sharer's vectors produced by the directory. The s
 * flags - MSHR.flags
 * msgsize - MSHR.msg\_size
 * lrucohst - MSHR.lru\_coh\_state
-* flagsandmask - MSHR.flags & immediate\[0 +: num\_flags\]
+* ownercohst - MSHR.owner\_coh\_state
 * shhit - sharers\_hits\[rX\]
 * shway - sharers\_ways\[rX\]
 * shstate - sharers\_states\[rX\]
 
-The `flagsandmask` register performs a bitwise AND operation of the flag registers with a
-16-bit immediate from the microcode instruction.
+When `bsi` reads `flags`, the hardware first performs a bitwise AND operation of the flag registers
+with the immediate from the microcode instruction.
 
 The `shXXX` registers provide access to the sharer's vectors produced and stored by the coherence
 directory. These registers are indexed using a GPR (r0-r7) that holds an LCE ID. Each sharer's
@@ -262,7 +265,7 @@ clear the CCE's MSHR.
 * movpg, movgp - move param register to/from GPR
 * movi, movis, movip - move immediate to GPR, special, or param register
 * clm - clear MSHR
-* ld\_flags, ld\_flags\_i - set all flags from low bits of GPR or immediate
+* ldflags, ldflagsi - set all flags from low bits of GPR or immediate
 * clf - clear MSHR.flags
 
 #### Flag
@@ -298,7 +301,6 @@ access speculative bits, or to invoke the message unit to efficiently send inval
 * pushq - send message
 * popq - dequeue message
 * poph - pop header information from inbound message, but do not dequeue message
-* popd - pop data from inbound message to GPR, but do not dequeue message
 * specq - operate on speculative memory access management bits
 * inv - invoke message unit to send invalidations to LCEs marked as sharers in sharers vectors
 
