@@ -16,12 +16,12 @@ module bp_sacc_scratchpad
    , input [lce_id_width_p-1:0]                 lce_id_i
 
    , input [mem_fwd_header_width_lp-1:0]        mem_fwd_header_i
-   , input [acache_fill_width_p-1:0]            mem_fwd_data_i
+   , input [bedrock_fill_width_p-1:0]           mem_fwd_data_i
    , input                                      mem_fwd_v_i
    , output logic                               mem_fwd_ready_and_o
 
    , output logic [mem_rev_header_width_lp-1:0] mem_rev_header_o
-   , output logic [acache_fill_width_p-1:0]     mem_rev_data_o
+   , output logic [bedrock_fill_width_p-1:0]    mem_rev_data_o
    , output logic                               mem_rev_v_o
    , input                                      mem_rev_ready_and_i
    );
@@ -36,6 +36,7 @@ module bp_sacc_scratchpad
   bp_me_bedrock_register
    #(.bp_params_p(bp_params_p)
      ,.els_p(1)
+     ,.amo_support_p(bedrock_amo_support_level_arithmetic_gp)
      ,.reg_addr_width_p(paddr_width_p)
      ,.base_addr_p({64'b????????????????})
      )
@@ -83,7 +84,7 @@ module bp_sacc_scratchpad
 
   assign spm_addr_li = addr_lo >> 3;
   bsg_mem_1rw_sync
-    #(.width_p(64), .els_p(20))
+    #(.width_p(64), .els_p(20), .latch_last_read_p(1))
     accel_spm
      (.clk_i(clk_i)
       ,.reset_i(reset_i)
@@ -94,11 +95,7 @@ module bp_sacc_scratchpad
       ,.data_o(spm_data_lo)
       );
 
-  logic spm_r_v_r;
-  always_ff @(posedge clk_i)
-    spm_r_v_r <= spm_r_v_li;
-
-  assign data_li = spm_r_v_r ? spm_data_lo : csr_data_lo;
+  assign data_li = (global_addr_lo.hio == 1) ? spm_data_lo : csr_data_lo;
 
 endmodule
 

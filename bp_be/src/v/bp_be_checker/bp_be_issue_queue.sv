@@ -74,6 +74,10 @@ module bp_be_issue_queue
   assign read = read_i ? read_catchup ? (entry_cinstr_gp - rptr_r.entry) : read_size_i : '0;
   assign deq  = cmt_i  ? deq_catchup  ? (entry_cinstr_gp - cptr_r.entry) : cmt_size_i  : '0;
 
+  // An instruction follows the head in the queue
+  wire [ptr_width_lp-1:0] rptr_read = rptr_r + (read_catchup ? (entry_cinstr_gp - rptr_r.entry) : read_size_i);
+  wire next_v = (rptr_read != wptr_r);
+
   // Calculate next pointer jump
   logic [ptr_width_lp-1:0] wptr_jmp, rptr_jmp, cptr_jmp;
   assign rptr_jmp = clr_i ? -rptr_r : roll_i ? (cptr_r - rptr_r + deq) : read;
@@ -308,6 +312,7 @@ module bp_be_issue_queue
       issue_pkt_cast_o.sfence_vma           = sfence_vma_lo;
       issue_pkt_cast_o.fencei               = fencei_lo;
       issue_pkt_cast_o.csrw                 = csrw_lo;
+      issue_pkt_cast_o.next_v               = next_v;
 
       issue_pkt_cast_o.pc                   = issue_pc;
       issue_pkt_cast_o.instr                = issue_instr;
