@@ -47,32 +47,32 @@ module bp_sacc_tile
 
   // I/O Link to LCE connections
   bp_bedrock_lce_req_header_s lce_req_header_lo;
-  logic [acache_fill_width_p-1:0] lce_req_data_lo;
+  logic [bedrock_fill_width_p-1:0] lce_req_data_lo;
   logic lce_req_v_lo, lce_req_ready_and_li;
   logic [coh_noc_cord_width_p-1:0] lce_req_dst_cord_lo;
   logic [coh_noc_cid_width_p-1:0] lce_req_dst_cid_lo;
 
   bp_bedrock_lce_cmd_header_s lce_cmd_header_li;
-  logic [acache_fill_width_p-1:0] lce_cmd_data_li;
+  logic [bedrock_fill_width_p-1:0] lce_cmd_data_li;
   logic lce_cmd_v_li, lce_cmd_ready_and_lo;
 
   // I/O CCE connections
   bp_bedrock_lce_cmd_header_s lce_cmd_header_lo;
-  logic [acache_fill_width_p-1:0] lce_cmd_data_lo;
+  logic [bedrock_fill_width_p-1:0] lce_cmd_data_lo;
   logic lce_cmd_v_lo, lce_cmd_ready_and_li;
   logic [coh_noc_cord_width_p-1:0] lce_cmd_dst_cord_lo;
   logic [coh_noc_cid_width_p-1:0] lce_cmd_dst_cid_lo;
 
   bp_bedrock_lce_req_header_s lce_req_header_li;
-  logic [acache_fill_width_p-1:0] lce_req_data_li;
+  logic [bedrock_fill_width_p-1:0] lce_req_data_li;
   logic lce_req_v_li, lce_req_ready_and_lo;
 
   bp_bedrock_mem_fwd_header_s mem_fwd_header_lo;
-  logic [acache_fill_width_p-1:0] mem_fwd_data_lo;
+  logic [bedrock_fill_width_p-1:0] mem_fwd_data_lo;
   logic mem_fwd_v_lo, mem_fwd_ready_and_li;
 
   bp_bedrock_mem_rev_header_s mem_rev_header_li;
-  logic [acache_fill_width_p-1:0] mem_rev_data_li;
+  logic [bedrock_fill_width_p-1:0] mem_rev_data_li;
   logic mem_rev_v_li, mem_rev_ready_and_lo;
 
   logic reset_r;
@@ -217,7 +217,7 @@ module bp_sacc_tile
      ,.pr_hdr_width_p(lce_req_header_width_lp)
      ,.pr_payload_width_p(lce_req_payload_width_lp)
      ,.pr_stream_mask_p(lce_req_stream_mask_gp)
-     ,.pr_data_width_p(acache_fill_width_p)
+     ,.pr_data_width_p(bedrock_fill_width_p)
      )
    lce_req_stream_to_wh
    (.clk_i(clk_i)
@@ -245,7 +245,7 @@ module bp_sacc_tile
      ,.pr_hdr_width_p(lce_cmd_header_width_lp)
      ,.pr_payload_width_p(lce_cmd_payload_width_lp)
      ,.pr_stream_mask_p(lce_cmd_stream_mask_gp)
-     ,.pr_data_width_p(acache_fill_width_p)
+     ,.pr_data_width_p(bedrock_fill_width_p)
      )
    lce_cmd_wh_to_stream
    (.clk_i(clk_i)
@@ -271,7 +271,7 @@ module bp_sacc_tile
      ,.pr_hdr_width_p(lce_req_header_width_lp)
      ,.pr_payload_width_p(lce_req_payload_width_lp)
      ,.pr_stream_mask_p(lce_req_stream_mask_gp)
-     ,.pr_data_width_p(acache_fill_width_p)
+     ,.pr_data_width_p(bedrock_fill_width_p)
      )
    lce_req_wh_to_stream
    (.clk_i(clk_i)
@@ -305,7 +305,7 @@ module bp_sacc_tile
      ,.pr_hdr_width_p(lce_cmd_header_width_lp)
      ,.pr_payload_width_p(lce_cmd_payload_width_lp)
      ,.pr_stream_mask_p(lce_cmd_stream_mask_gp)
-     ,.pr_data_width_p(acache_fill_width_p)
+     ,.pr_data_width_p(bedrock_fill_width_p)
      )
    lce_cmd_stream_to_wh
    (.clk_i(clk_i)

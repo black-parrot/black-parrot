@@ -53,15 +53,17 @@ module bp_nonsynth_host
   localparam byte_offset_width_lp = 3;
   wire [core_id_width_p-1:0] addr_core_enc = addr_lo[byte_offset_width_lp+:core_id_width_p];
 
-  localparam param_els_lp = `BSG_CDIV($bits(proc_param_lp),word_width_gp);
+  // "LAST" in ASCII. Software checks it to catch stale field offsets
+  localparam param_sentinel_lp = 32'h4c41_5354;
+  localparam param_els_lp = `BSG_CDIV($bits(proc_param_lp),word_width_gp) + 1;
   localparam lg_param_els_lp = `BSG_SAFE_CLOG2(param_els_lp);
   logic [lg_param_els_lp-1:0] paramrom_addr_li;
   logic [word_width_gp-1:0] paramrom_data_lo;
   // Reverse address to index in reverse struct order
   assign paramrom_addr_li = param_els_lp-1'b1-addr_lo[2+:lg_param_els_lp];
   bsg_rom_param
-   #(.data_p(proc_param_lp)
-     ,.data_width_p($bits(proc_param_lp))
+   #(.data_p({proc_param_lp, param_sentinel_lp})
+     ,.data_width_p($bits(proc_param_lp)+word_width_gp)
      ,.width_p(word_width_gp)
      ,.els_p(param_els_lp)
      )
