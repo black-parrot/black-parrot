@@ -164,12 +164,18 @@ module bp_cce_fsm
   logic fsm_resp_v_li, fsm_resp_yumi_lo;
   logic [paddr_width_p-1:0] fsm_resp_addr_li;
   logic fsm_resp_new_li, fsm_resp_critical_li, fsm_resp_last_li;
+
+  // The FSM orders one writeback at a time. Buffer the entire block so the LCE
+  // can resume taking commands even when uncached stores block memory traffic.
+  // Leave space for one ack per LCE behind the stalled writeback.
+  localparam resp_fifo_els_lp = `BSG_CDIV(bedrock_block_width_p, bedrock_fill_width_p) + num_lce_p;
   bp_me_stream_pump_in
    #(.bp_params_p(bp_params_p)
      ,.data_width_p(bedrock_fill_width_p)
      ,.payload_width_p(lce_resp_payload_width_lp)
      ,.msg_stream_mask_p(lce_resp_stream_mask_gp)
      ,.fsm_stream_mask_p(lce_resp_stream_mask_gp)
+     ,.fifo_els_p(resp_fifo_els_lp)
      )
    resp_pump_in
     (.clk_i(clk_i)
