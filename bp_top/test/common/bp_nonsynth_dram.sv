@@ -37,6 +37,8 @@ module bp_nonsynth_dram
   localparam tag_width_lp = `BSG_SAFE_CLOG2(num_dma_p);
   localparam word_offset_lp = `BSG_SAFE_CLOG2(dma_data_width_p>>3);
   localparam count_width_lp = `BSG_SAFE_CLOG2(dma_burst_len_p);
+  // Address bits that select a beat; none for a one-beat burst
+  localparam beat_width_lp = $clog2(dma_burst_len_p);
 
   `declare_bsg_cache_dma_pkt_s(dma_addr_width_p, dma_mask_width_p);
 
@@ -80,15 +82,16 @@ module bp_nonsynth_dram
      ,.yumi_i(dma_pkt_yumi_li)
      );
 
-  logic clear_li, up_li;
+  logic up_li;
   logic [count_width_lp-1:0] count_lo;
+  // The last beat restarts the count, which a one-beat burst can't do by wrapping
   bsg_counter_clear_up
    #(.max_val_p(dma_burst_len_p-1), .init_val_p(0), .disable_overflow_warning_p(1))
    counter
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
-     ,.clear_i(clear_li)
-     ,.up_i(up_li)
+     ,.clear_i(dma_pkt_yumi_li)
+     ,.up_i(up_li & ~dma_pkt_yumi_li)
      ,.count_o(count_lo)
      );
 
@@ -98,7 +101,7 @@ module bp_nonsynth_dram
   logic [`BSG_SAFE_CLOG2(mem_size_p)-1:0] mem_raddr, mem_waddr;
   logic mem_write, mem_read;
   wire [dma_addr_width_p-1:0] base_addr = {
-      dma_pkt_lo.addr[dma_addr_width_p-1:word_offset_lp+count_width_lp],
+      dma_pkt_lo.addr[dma_addr_width_p-1:word_offset_lp+beat_width_lp],
       {dma_burst_len_p>1{count_lo}},
       {word_offset_lp{1'b0}}
       };
@@ -129,7 +132,6 @@ module bp_nonsynth_dram
     begin
       state_n = state_r;
 
-      clear_li = '0;
       up_li = '0;
       dma_pkt_yumi_li = '0;
 
