@@ -430,6 +430,14 @@ module bp_be_csr
                               ,msip: 1'b0, ssip: mideleg_lo.ssi
                               ,default: '0
                               };
+
+  // mip mask: reads OR the S-mode external line into SEIP, so CSRRS and CSRRC write SEIP
+  //   only when bit 9 of rs1 is set (rs1 is in eaddr; an immediate doesn't reach bit 9)
+  assign mip_wmask_li     = '{seip: ~csr_func_li[1] | (~csr_func_li[2] & retire_pkt_cast_i.eaddr[9])
+                              ,stip: 1'b1
+                              ,ssip: 1'b1
+                              ,default: '0
+                              };
   // 0, 3 -> instruction address
   // 1, 12 -> address of the faulting portion of the instruction
   // 2 -> instruction data
@@ -667,7 +675,7 @@ module bp_be_csr
         {1'b1, `CSR_ADDR_MIE          }: mie_li = csr_data_li;
         {1'b1, `CSR_ADDR_MTVEC        }: mtvec_li = csr_data_li;
         {1'b1, `CSR_ADDR_MCOUNTEREN   }: mcounteren_li = csr_data_li;
-        {1'b1, `CSR_ADDR_MIP          }: mip_li = csr_data_li;
+        {1'b1, `CSR_ADDR_MIP          }: mip_li = (mip_lo & ~mip_wmask_li) | (csr_data_li & mip_wmask_li);
         {1'b1, `CSR_ADDR_MSCRATCH     }: mscratch_li = csr_data_li;
         {1'b1, `CSR_ADDR_MEPC         }: mepc_li = csr_data_li;
         {1'b1, `CSR_ADDR_MCAUSE       }: mcause_li = csr_data_li;
