@@ -17,7 +17,7 @@ BlackParrot has full forwarding for integer instructions
 
 ### Supported CFGs
 All configurations can be found in bp\_common/src/include/bp_common_aviary_pkgdef.svh.
-A description of the parameters in the structure can be found at bp\_common/src/include/bp_common_aviary_defines.svh.
+A description of the parameters in the structure can be found at bp\_common/src/include/bp_common_aviary_cfg_pkgdef.svh.
 A configuration is selected by passing one of the enums found in bp_params_e.
 These correspond to the struct of parameters in all_cfgs_gp.
 
