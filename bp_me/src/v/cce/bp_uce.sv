@@ -343,6 +343,7 @@ module bp_uce
 
   logic [`BSG_SAFE_CLOG2(assoc_p)-1:0] way_cnt;
   logic way_clear, way_up;
+  wire way_done = way_up && ((assoc_p == 1) || (way_cnt == assoc_p-1));
   bsg_counter_clear_up
    #(.max_val_p(assoc_p-1)
      ,.init_val_p(0)
@@ -352,12 +353,11 @@ module bp_uce
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
 
-     ,.clear_i(way_clear)
-     ,.up_i(way_up)
+     ,.clear_i(way_clear | way_done)
+     ,.up_i(way_up & ~way_done)
 
      ,.count_o(way_cnt)
      );
-  wire way_done = way_up && ((assoc_p == 1) || (way_cnt == assoc_p-1));
 
   // Outstanding Requests Counter - counts all requests, cached and uncached
   //
