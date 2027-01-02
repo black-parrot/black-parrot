@@ -168,10 +168,17 @@ module bp_mmu
   wire hio_fault_v = (r_instr_r & ptag_v_lo & ptag_lo[ptag_width_p-1-:hio_width_p] != '0)
     || (ptag_v_lo & |(ptag_lo[ptag_width_p-1-:hio_width_p] & ~hio_mask_i));
 
+  // A cache-block management op (cbo.clean/flush/inval) comes in as both a load
+  //   and a store. It is permitted whenever a load is (a valid PTE with W also
+  //   has R), doesn't check D, and raises store faults (Zicbom). No other access
+  //   is both a load and a store.
+  wire load_faults_v  = r_load_r & ~r_store_r;
+  wire store_faults_v = r_store_r;
+
   // Access faults
   wire instr_access_fault_v = r_instr_r & (hio_fault_v | eaddr_oob_fault_v);
-  wire load_access_fault_v  = r_load_r  & (hio_fault_v | cached_fault_v | eaddr_oob_fault_v);
-  wire store_access_fault_v = r_store_r & (hio_fault_v | cached_fault_v | eaddr_oob_fault_v);
+  wire load_access_fault_v  = load_faults_v  & (hio_fault_v | cached_fault_v | eaddr_oob_fault_v);
+  wire store_access_fault_v = store_faults_v & (hio_fault_v | cached_fault_v | eaddr_oob_fault_v);
   wire any_access_fault_v   = |{instr_access_fault_v, load_access_fault_v, store_access_fault_v};
 
   // Page faults
@@ -184,9 +191,10 @@ module bp_mmu
                                           );
   wire data_read_page_fault  = tlb_v_lo & ~(tlb_entry_lo.r | (tlb_entry_lo.x & mxr_i));
   wire data_write_page_fault = tlb_v_lo & ~(tlb_entry_lo.w & tlb_entry_lo.d);
+  wire data_perm_page_fault  = r_load_r ? data_read_page_fault : data_write_page_fault;
   wire instr_page_fault_v = trans_r & r_instr_r & (instr_priv_page_fault_v | instr_exe_page_fault_v | eaddr_canon_fault_v);
-  wire load_page_fault_v  = trans_r & r_load_r & (data_priv_page_fault | data_read_page_fault  | eaddr_canon_fault_v);
-  wire store_page_fault_v = trans_r & r_store_r & (data_priv_page_fault | data_write_page_fault | eaddr_canon_fault_v);
+  wire load_page_fault_v  = trans_r & load_faults_v  & (data_priv_page_fault | data_perm_page_fault | eaddr_canon_fault_v);
+  wire store_page_fault_v = trans_r & store_faults_v & (data_priv_page_fault | data_perm_page_fault | eaddr_canon_fault_v);
   wire any_page_fault_v   = |{instr_page_fault_v, load_page_fault_v, store_page_fault_v};
 
   wire any_fault_v        = any_access_fault_v | any_page_fault_v;

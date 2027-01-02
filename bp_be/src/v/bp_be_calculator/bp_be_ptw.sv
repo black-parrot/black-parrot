@@ -105,12 +105,18 @@ module bp_be_ptw
     & ((pte_is_megapage & |dcache_pte.ppn[0+:page_idx_width_p])
        | (pte_is_gigapage & |dcache_pte.ppn[0+:2*page_idx_width_p]));
 
-  wire ad_fault                 = pte_is_leaf & (~dcache_pte.a | (store_r & ~dcache_pte.d));
-  wire common_faults            = pte_invalid | reserved_fault | leaf_not_found | priv_fault | misaligned_superpage | ad_fault;
+  // A cache-block management op misses as both a load and a store (see bp_mmu):
+  //   it needs what a load needs, doesn't check D, and raises store faults
+  wire load_faults              = load_r & ~store_r;
+  wire store_faults             = store_r;
 
-  wire instr_page_fault         = instr_r & (common_faults | (pte_is_leaf & ~dcache_pte.x));
-  wire load_page_fault          = load_r  & (common_faults | (pte_is_leaf & ~(dcache_pte.r | (dcache_pte.x & trans_info_cast_i.mxr))));
-  wire store_page_fault         = store_r & (common_faults | (pte_is_leaf & ~dcache_pte.w));
+  wire ad_fault                 = pte_is_leaf & (~dcache_pte.a | (store_r & ~load_r & ~dcache_pte.d));
+  wire common_faults            = pte_invalid | reserved_fault | leaf_not_found | priv_fault | misaligned_superpage | ad_fault;
+  wire data_perm_fault          = pte_is_leaf & (load_r ? ~(dcache_pte.r | (dcache_pte.x & trans_info_cast_i.mxr)) : ~dcache_pte.w);
+
+  wire instr_page_fault         = instr_r      & (common_faults | (pte_is_leaf & ~dcache_pte.x));
+  wire load_page_fault          = load_faults  & (common_faults | data_perm_fault);
+  wire store_page_fault         = store_faults & (common_faults | data_perm_fault);
   wire page_fault_v             = instr_page_fault | load_page_fault | store_page_fault;
   // A PPN which does not fit in the physical address is an access fault on
   //   the page being pointed to, leaf or not
@@ -175,8 +181,8 @@ module bp_be_ptw
   assign load_page_fault_o  = walk_done & load_page_fault;
   assign store_page_fault_o = walk_done & store_page_fault;
   assign instr_access_fault_o = walk_done & instr_r & access_fault_v;
-  assign load_access_fault_o  = walk_done & load_r  & access_fault_v;
-  assign store_access_fault_o = walk_done & store_r & access_fault_v;
+  assign load_access_fault_o  = walk_done & load_faults  & access_fault_v;
+  assign store_access_fault_o = walk_done & store_faults & access_fault_v;
   assign count_o            = walk_done ? count_r : '0;
   assign addr_o             = walk_done ? `BSG_SIGN_EXTEND(vaddr_r, eaddr_width_p) : walk_addr;
   assign pte_o              = tlb_w_entry;
