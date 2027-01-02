@@ -1109,7 +1109,7 @@ module bp_be_dcache
       logic [tag_width_p-1:0] load_reserved_tag_r;
       logic load_reserved_v_r;
 
-      // Set reservation on successful LR, without a cache miss or upgrade request
+      // Set reservation on successful LR, including one that restarts after its miss or upgrade request
       wire set_reservation = v_tv_r & decode_tv_r.lr_op & store_hit_tv;
       // All SCs clear the reservation (regardless of success)
       // Invalidates from other harts which match the reservation address clear the reservation
