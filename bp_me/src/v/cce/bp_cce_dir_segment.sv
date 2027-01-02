@@ -444,15 +444,17 @@ module bp_cce_dir_segment
       end
       READ_ENTRY: begin
         busy_o = 1'b1;
-        sharers_hits_n[0] = (addr_r_tag == dir_row_entries[lce_r[0]][way_r].tag)
-                            & |dir_row_entries[lce_r[0]][way_r].state;
-        sharers_ways_n[0] = way_r;
-        sharers_coh_states_n[0] = dir_row_entries[lce_r[0]][way_r].state;
+        sharers_hits_n[lce_r] = (addr_r_tag == dir_row_entries[lce_r[0]][way_r].tag)
+                                & |dir_row_entries[lce_r[0]][way_r].state;
+        sharers_ways_n[lce_r] = way_r;
+        sharers_coh_states_n[lce_r] = dir_row_entries[lce_r[0]][way_r].state;
         sharers_v_n = 1'b1;
-        // output the tag in the entry so it can be stored in a register
+        // output the address of the entry so it can be stored in a register
         addr_v_o = 1'b1;
-        addr_o = {dir_row_entries[lce_r[0]][way_r].tag, tag_offset_lp'(0)};
-        addr_n = {dir_row_entries[lce_r[0]][way_r].tag, tag_offset_lp'(0)};
+        addr_o = {dir_row_entries[lce_r[0]][way_r].tag
+                  , addr_r[lg_block_size_in_bytes_lp+:lg_sets_lp]
+                  , lg_block_size_in_bytes_lp'(0)};
+        addr_n = addr_o;
         state_n = READY;
       end
       default: begin

@@ -239,6 +239,7 @@ module bp_cce_inst_decode
               decoded_inst_o.src_a.special = op_type_u.btype.src_a.special;
               decoded_inst_o.src_b_sel = e_src_sel_gpr;
               decoded_inst_o.src_b.gpr = op_type_u.btype.src_b.gpr;
+              decoded_inst_o.imm = '1; // mask of the flags operand
             end
             e_bss_op: begin // src_a and src_b = special
               decoded_inst_o.branch_op = e_branch_eq;
@@ -246,9 +247,17 @@ module bp_cce_inst_decode
               decoded_inst_o.src_a.special = op_type_u.btype.src_a.special;
               decoded_inst_o.src_b_sel = e_src_sel_special;
               decoded_inst_o.src_b.special = op_type_u.btype.src_b.special;
+              decoded_inst_o.imm = '1; // mask of the flags operand
             end
             e_beqi_op: begin // src_a = gpr, src_b = imm
               decoded_inst_o.branch_op = e_branch_eq;
+              decoded_inst_o.src_a_sel = e_src_sel_gpr;
+              decoded_inst_o.src_a.gpr = op_type_u.bitype.src_a.gpr;
+              decoded_inst_o.src_b_sel = e_src_sel_imm;
+              decoded_inst_o.imm[0+:`bp_cce_inst_imm8_width] = op_type_u.bitype.imm;
+            end
+            e_bneqi_op: begin // src_a = gpr, src_b = imm
+              decoded_inst_o.branch_op = e_branch_neq;
               decoded_inst_o.src_a_sel = e_src_sel_gpr;
               decoded_inst_o.src_a.gpr = op_type_u.bitype.src_a.gpr;
               decoded_inst_o.src_b_sel = e_src_sel_imm;
@@ -280,6 +289,8 @@ module bp_cce_inst_decode
             e_movsg_op: begin
               decoded_inst_o.src_a_sel = e_src_sel_special;
               decoded_inst_o.src_a.special = op_type_u.rtype.src_a.special;
+              decoded_inst_o.src_b.gpr = op_type_u.rtype.src_b.gpr; // index of the sharers operands
+              decoded_inst_o.imm = '1; // mask of the flags operand
               decoded_inst_o.dst_sel = e_dst_sel_gpr;
               decoded_inst_o.dst.gpr = op_type_u.rtype.dst.gpr;
               decoded_inst_o.gpr_w_v[op_type_u.rtype.dst.gpr[0+:`bp_cce_inst_gpr_sel_width]] = 1'b1;
@@ -380,7 +391,6 @@ module bp_cce_inst_decode
             end
             if (op_type_u.itype.dst.special == e_opd_flags) begin
               decoded_inst_o.flag_w_v = '1;
-              decoded_inst_o.imm = '1;
             end
             if (op_type_u.itype.dst.special == e_opd_msg_size) begin
               decoded_inst_o.msg_size_w_v = 1'b1;
