@@ -162,7 +162,8 @@ module bp_me_stream_to_wormhole
      ,.data_o(wh_data_v_r)
      );
 
-  assign pr_ready_and_o = is_hdr ? piso_ready_and_lo : (~wh_last_data & link_ready_and_i);
+  // An empty register in the data phase waits for a beat of this message, the last one included
+  assign pr_ready_and_o = is_hdr ? piso_ready_and_lo : (~wh_data_v_r | (~wh_last_data & link_ready_and_i));
 
   // Identifies which flits are header vs data flits
   bp_me_wormhole_stream_control
