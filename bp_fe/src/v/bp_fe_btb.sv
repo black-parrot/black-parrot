@@ -113,7 +113,9 @@ module bp_fe_btb
   wire [hash_width_lp-1:0]  r_hash_li = r_addr_i[hash_base_lp+:hash_width_lp];
   wire [btb_idx_width_p-1:0] r_idx_li = r_addr_i[2+:btb_idx_width_p] ^ r_hash_li;
   wire [addr_width_lp-1:0]  r_addr_li = r_idx_li;
-  wire [btb_tag_width_p-1:0] r_tag_li = r_addr_i[2+btb_idx_width_p+:btb_tag_width_p];
+  // Addresses that differ in the hash bit can have the same index, so the tag needs this bit, too
+  wire [btb_tag_width_p-1:0] r_tag_li = r_addr_i[2+btb_idx_width_p+:btb_tag_width_p]
+    ^ {r_hash_li, (btb_tag_width_p-hash_width_lp)'(0)};
 
   assign rw_same_addr = r_v_i & w_v_i & (r_idx_li == w_idx_i);
 
