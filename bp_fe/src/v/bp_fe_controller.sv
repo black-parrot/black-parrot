@@ -12,9 +12,9 @@ module bp_fe_controller
  #(parameter bp_params_e bp_params_p = e_bp_default_cfg
    `declare_bp_proc_params(bp_params_p)
    `declare_bp_core_if_widths(vaddr_width_p, paddr_width_p, asid_width_p, branch_metadata_fwd_width_p)
+   `declare_bp_fe_if_widths(vaddr_width_p, ras_idx_width_p, btb_tag_width_p, btb_idx_width_p, bht_idx_width_p, ghist_width_p, bht_row_els_p)
 
    , localparam pte_leaf_width_lp = `bp_pte_leaf_width(paddr_width_p)
-   , localparam icache_pkt_width_lp = `bp_fe_icache_pkt_width(vaddr_width_p)
    )
   (input                                              clk_i
    , input                                            reset_i
@@ -65,6 +65,7 @@ module bp_fe_controller
    , input [fetch_width_p-1:0]                        fetch_instr_i
    , input [fetch_ptr_p-1:0]                          fetch_count_i
    , input                                            fetch_partial_i
+   , input                                            translation_en_i
    , input [branch_metadata_fwd_width_p-1:0]          fetch_br_metadata_fwd_i
    , output logic                                     fetch_yumi_o
 
@@ -87,7 +88,7 @@ module bp_fe_controller
    );
 
   `declare_bp_core_if(vaddr_width_p, paddr_width_p, asid_width_p, branch_metadata_fwd_width_p);
-  `declare_bp_fe_icache_pkt_s(vaddr_width_p);
+  `declare_bp_fe_if(vaddr_width_p, ras_idx_width_p, btb_tag_width_p, btb_idx_width_p, bht_idx_width_p, ghist_width_p, bht_row_els_p);
   `bp_cast_i(bp_fe_cmd_s, fe_cmd);
   `bp_cast_o(bp_fe_queue_s, fe_queue);
   `bp_cast_o(bp_fe_icache_pkt_s, icache_pkt);
@@ -181,9 +182,12 @@ module bp_fe_controller
      ,.data_i({itlb_miss_tl_i, instr_page_fault_tl_i, instr_access_fault_tl_i})
      ,.data_o({itlb_miss_tv_r, instr_page_fault_tv_r, instr_access_fault_tv_r})
      );
-  wire if2_exception_v = |{itlb_miss_tv_r, instr_page_fault_tv_r, instr_access_fault_tv_r, icache_miss_tv_i};
+  // Fault on the second half of a 32-bit instruction at straddle_pc_lp, a page
+  //   fault with translation and an access fault without
+  wire fetch_straddle_v = fetch_partial_i & (&fetch_instr_i[0+:2]) & (fetch_pc_i == straddle_pc_lp);
+  wire if2_exception_v = |{itlb_miss_tv_r, instr_page_fault_tv_r, instr_access_fault_tv_r, icache_miss_tv_i, fetch_straddle_v};
 
-  wire fetch_instr_v     = is_run && fe_queue_ready_and_i && fetch_v_i && (fetch_count_i > '0);
+  wire fetch_instr_v     = is_run && fe_queue_ready_and_i && fetch_v_i && (fetch_count_i > '0) && !fetch_straddle_v;
   wire fetch_exception_v = is_run && fe_queue_ready_and_i && if2_exception_v && ~fetch_instr_v;
 
   assign fetch_yumi_o    = is_run && fe_queue_ready_and_i && fetch_v_i;
@@ -196,13 +200,15 @@ module bp_fe_controller
       fe_queue_cast_o.instr = fetch_instr_i;
       fe_queue_cast_o.msg_type = fetch_instr_v
                                  ? e_instr_fetch
-                                 : itlb_miss_tv_r
-                                   ? e_itlb_miss
-                                   : instr_page_fault_tv_r
-                                     ? e_instr_page_fault
-                                     : instr_access_fault_tv_r
-                                       ? e_instr_access_fault
-                                       : e_icache_miss;
+                                 : fetch_straddle_v
+                                   ? (translation_en_i ? e_instr_page_fault : e_instr_access_fault)
+                                   : itlb_miss_tv_r
+                                     ? e_itlb_miss
+                                     : instr_page_fault_tv_r
+                                       ? e_instr_page_fault
+                                       : instr_access_fault_tv_r
+                                         ? e_instr_access_fault
+                                         : e_icache_miss;
       fe_queue_cast_o.branch_metadata_fwd = fetch_br_metadata_fwd_i;
       fe_queue_cast_o.count = fetch_instr_v ? fetch_count_i : fetch_partial_i;
     end

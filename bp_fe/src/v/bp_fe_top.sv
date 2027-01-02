@@ -12,6 +12,7 @@ module bp_fe_top
  #(parameter bp_params_e bp_params_p = e_bp_default_cfg
    `declare_bp_proc_params(bp_params_p)
    `declare_bp_core_if_widths(vaddr_width_p, paddr_width_p, asid_width_p, branch_metadata_fwd_width_p)
+   `declare_bp_fe_if_widths(vaddr_width_p, ras_idx_width_p, btb_tag_width_p, btb_idx_width_p, bht_idx_width_p, ghist_width_p, bht_row_els_p)
    `declare_bp_fe_icache_engine_if_widths(paddr_width_p, icache_tag_width_p, icache_sets_p, icache_assoc_p, icache_data_width_p, icache_block_width_p, icache_fill_width_p, icache_req_id_width_p)
 
    , localparam cfg_bus_width_lp = `bp_cfg_bus_width(vaddr_width_p, hio_width_p, core_id_width_p, cce_id_width_p, lce_id_width_p, did_width_p)
@@ -59,7 +60,7 @@ module bp_fe_top
 
   `declare_bp_core_if(vaddr_width_p, paddr_width_p, asid_width_p, branch_metadata_fwd_width_p);
   `declare_bp_cfg_bus_s(vaddr_width_p, hio_width_p, core_id_width_p, cce_id_width_p, lce_id_width_p, did_width_p);
-  `declare_bp_fe_branch_metadata_fwd_s(ras_idx_width_p, btb_tag_width_p, btb_idx_width_p, bht_idx_width_p, ghist_width_p, bht_row_els_p);
+  `declare_bp_fe_if(vaddr_width_p, ras_idx_width_p, btb_tag_width_p, btb_idx_width_p, bht_idx_width_p, ghist_width_p, bht_row_els_p);
   `bp_cast_i(bp_cfg_bus_s, cfg_bus);
 
   logic [rv64_priv_width_gp-1:0] shadow_priv_n, shadow_priv_r;
@@ -104,7 +105,6 @@ module bp_fe_top
   logic [icache_data_width_p-1:0] if2_data_lo;
   bp_fe_branch_metadata_fwd_s if2_br_metadata_fwd_lo;
 
-  `declare_bp_fe_icache_pkt_s(vaddr_width_p);
   bp_fe_icache_pkt_s icache_pkt_li;
   logic [icache_data_width_p-1:0] icache_data_lo;
   logic icache_v_li, icache_force_li, icache_yumi_lo, tl_flush_lo;
@@ -414,6 +414,7 @@ module bp_fe_top
      ,.fetch_instr_i(fetch_instr_lo)
      ,.fetch_br_metadata_fwd_i(fetch_br_metadata_fwd_lo)
      ,.fetch_partial_i(fetch_partial_lo)
+     ,.translation_en_i(shadow_translation_en_r)
      ,.fetch_count_i(fetch_count_lo)
      ,.fetch_yumi_o(fetch_yumi_li)
 

@@ -12,6 +12,7 @@ module bp_fe_realigner
  import bp_fe_pkg::*;
  #(parameter bp_params_e bp_params_p = e_bp_default_cfg
    `declare_bp_proc_params(bp_params_p)
+   `declare_bp_fe_if_widths(vaddr_width_p, ras_idx_width_p, btb_tag_width_p, btb_idx_width_p, bht_idx_width_p, ghist_width_p, bht_row_els_p)
 
    , localparam icache_cinstr_lp = icache_data_width_p / cinstr_width_gp
    , localparam icache_sel_lp = `BSG_SAFE_CLOG2(icache_cinstr_lp)
@@ -48,7 +49,7 @@ module bp_fe_realigner
    , input                                                  assembled_yumi_i
    );
 
-  `declare_bp_fe_branch_metadata_fwd_s(ras_idx_width_p, btb_tag_width_p, btb_idx_width_p, bht_idx_width_p, ghist_width_p, bht_row_els_p);
+  `declare_bp_fe_if(vaddr_width_p, ras_idx_width_p, btb_tag_width_p, btb_idx_width_p, bht_idx_width_p, ghist_width_p, bht_row_els_p);
 
   logic partial_w_v, partial_v_n, partial_v_r;
   logic [vaddr_width_p-1:0] partial_pc_n, partial_pc_r;
