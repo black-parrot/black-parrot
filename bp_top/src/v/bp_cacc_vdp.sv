@@ -243,12 +243,12 @@ module bp_cacc_vdp
      );
 
   logic [63:0] start_cmd, input_a_ptr, input_b_ptr, input_len,
-               res_ptr, res_len, operation, dot_product_res;
+               res_ptr, res_len, operation;
   logic [63:0] vector_a [0:7];
   logic [63:0] vector_b [0:7];
   logic [63:0] vdp_result;
-  logic [2:0] len_a_cnt, len_b_cnt;
-  logic load, second_operand;
+  logic [3:0] len_a_cnt, len_b_cnt;
+  logic load, load_n, second_operand, second_operand_n;
 
   enum logic [3:0]
   {
@@ -274,15 +274,17 @@ module bp_cacc_vdp
         begin
           len_a_cnt     <= '0;
           len_b_cnt     <= '0;
+          vector_a      <= '{default: '0};
+          vector_b      <= '{default: '0};
         end
       else if (acache_v_lo & load & ~second_operand)
         begin
-          vector_a[len_a_cnt] <= acache_data_lo;
+          vector_a[len_a_cnt[2:0]] <= acache_data_lo;
           len_a_cnt <= len_a_cnt + 1'b1;
         end
       else if (acache_v_lo & load & second_operand)
         begin
-          vector_b[len_b_cnt] <= acache_data_lo;
+          vector_b[len_b_cnt[2:0]] <= acache_data_lo;
           len_b_cnt <= len_b_cnt + 1'b1;
         end
     end
@@ -359,15 +361,14 @@ module bp_cacc_vdp
 
   always_ff @(posedge clk_i) begin
     acache_ptag_li <= vaddr[page_offset_width_gp+:vtag_width_p];
-    acache_st_data_r <= dot_product_res;
+    acache_st_data_r <= vdp_result;
   end
 
   always_comb
     begin
-      load = 0;
-      second_operand = 0;
+      load_n = load;
+      second_operand_n = second_operand;
       acache_v_li = 0;
-      dot_product_res = '0;
 
       state_n = state_r;
       case (state_r)
@@ -375,37 +376,39 @@ module bp_cacc_vdp
           state_n = reset_i ? e_reset : e_wait_start;
         end
         e_wait_start: begin
-          load = 1;
+          load_n = 1;
+          second_operand_n = 0;
           state_n = start_cmd ? e_wait_fetch : e_wait_start;
         end
         e_wait_fetch: begin
-          state_n = !acache_busy_lo ? e_fetch_vec1 : e_wait_fetch;
+          //with hit under miss, the D$ drops a miss while another request is outstanding
+          state_n = (!acache_busy_lo & acache_req_credits_empty_lo) ? e_fetch_vec1 : e_wait_fetch;
         end
         e_fetch_vec1: begin
           acache_v_li = '1;
           state_n = e_wait_dcache_c1;
         end
         e_wait_dcache_c1: begin
-          state_n = acache_v_lo ? (load ? (second_operand ? e_check_vec2_len : e_check_vec1_len) : e_done) : e_wait_dcache_c2;
+          state_n = e_wait_dcache_c2;
         end
         e_wait_dcache_c2: begin
           //if load: load both input vectors
           //if store: go to e_done after store
-          state_n = ~(lce_cmd_v_i | lce_fill_v_i) ? e_wait_dcache_c2 : e_wait_fetch;
+          //the D$ replies to a hit in the first cycle of this state and to a miss after the fill
+          state_n = acache_v_lo ? (load ? (second_operand ? e_check_vec2_len : e_check_vec1_len) : e_done) : e_wait_dcache_c2;
         end
         e_check_vec1_len: begin
           state_n = (len_a_cnt == input_len) ? e_fetch_vec2 : e_wait_fetch;
         end
         e_fetch_vec2: begin
-          second_operand = 1;
+          second_operand_n = 1;
           state_n = e_wait_fetch;
         end
         e_check_vec2_len: begin
-          second_operand = 1;
-          dot_product_res = vdp_result;
           state_n = (len_b_cnt == input_len) ? e_wb_result : e_wait_fetch;
         end
         e_wb_result: begin
+          load_n = 0;
           state_n = e_wait_fetch;
         end
         e_done: begin
@@ -422,6 +425,12 @@ module bp_cacc_vdp
   for (genvar i = 0; i < 4; i++) assign sum_l1[i] = product_res[2*i] + product_res[2*i+1];
   for (genvar i = 0; i < 2; i++) assign sum_l2[i] = sum_l1[2*i] + sum_l1[2*i+1];
   assign vdp_result = (sum_l2[0] + sum_l2[1]);
+
+  always_ff @(posedge clk_i)
+    begin
+      load <= load_n;
+      second_operand <= second_operand_n;
+    end
 
   // synopsys sync_set_reset "reset_i"
   always_ff @(posedge clk_i)

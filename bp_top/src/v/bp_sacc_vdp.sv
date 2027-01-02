@@ -111,8 +111,11 @@ module bp_sacc_vdp
   wire [paddr_width_p-1:0] spm_external_addr = addr_lo;
 
   // SPM
+  // External accesses go first. bp_me_bedrock_register issues at most two in a row (a 32-bit store
+  //   reads the word before it writes it), so the accelerator waits at most two cycles per access
+  wire spm_external_v_li = spm_external_r_v_li | spm_external_w_v_li;
   wire [paddr_width_p-1:0] spm_selected_addr =
-    (spm_external_r_v_li | spm_external_w_v_li) ? spm_external_addr : spm_internal_addr;
+    spm_external_v_li ? spm_external_addr : spm_internal_addr;
   wire [`BSG_SAFE_CLOG2(20)-1:0] spm_addr_li = spm_selected_addr >> 3;
   wire [63:0] spm_data_li = spm_external_w_v_li ? data_lo : vdp_result;
   bsg_mem_1rw_sync
@@ -169,12 +172,20 @@ module bp_sacc_vdp
       default: csr_data_lo = operation;
     endcase
 
-  logic spm_r_v_r;
-  always_ff @(posedge clk_i)
-    begin
-      spm_r_v_r <= spm_external_r_v_li | spm_internal_r_v_li;
-    end
-  assign data_li = spm_r_v_r ? spm_data_lo : csr_data_lo;
+  // The accelerator also reads the SPM, so hold the data of an external read until its reply leaves
+  logic [dword_width_gp-1:0] spm_external_data_lo;
+  bsg_dff_sync_read
+   #(.width_p(dword_width_gp), .bypass_p(1))
+   spm_external_data_reg
+    (.clk_i(clk_i)
+     ,.reset_i(reset_i)
+
+     ,.v_n_i(spm_external_r_v_li)
+     ,.data_i(spm_data_lo)
+
+     ,.data_o(spm_external_data_lo)
+     );
+  assign data_li = (global_addr_lo.hio == 1) ? spm_external_data_lo : csr_data_lo;
 
   always_comb
     begin
@@ -195,9 +206,9 @@ module bp_sacc_vdp
           end
         e_fetch_vec1:
           begin
-            spm_internal_r_v_li = '1;
+            spm_internal_r_v_li = ~spm_external_v_li;
             spm_internal_addr = (input_a_ptr+len_a_cnt*8);
-            state_n = e_wb_vec1;
+            state_n = spm_external_v_li ? state_r : e_wb_vec1;
           end
         e_wb_vec1:
           begin
@@ -207,9 +218,9 @@ module bp_sacc_vdp
         e_fetch_vec2:
           begin
             second_operand = 1'b1;
-            spm_internal_r_v_li = '1;
+            spm_internal_r_v_li = ~spm_external_v_li;
             spm_internal_addr = (input_b_ptr+len_b_cnt*8);
-            state_n = e_wb_vec2;
+            state_n = spm_external_v_li ? state_r : e_wb_vec2;
           end
         e_wb_vec2:
           begin
@@ -219,9 +230,9 @@ module bp_sacc_vdp
           end
         e_wb_result:
           begin
-            spm_internal_w_v_li = '1;
+            spm_internal_w_v_li = ~spm_external_v_li;
             spm_internal_addr = res_ptr;
-            state_n = e_wait;
+            state_n = spm_external_v_li ? state_r : e_wait;
           end
       endcase
     end
