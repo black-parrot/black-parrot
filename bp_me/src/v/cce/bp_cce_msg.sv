@@ -493,7 +493,8 @@ module bp_cce_msg
 
           // decrement pending bit on last beat
           // must be on last beat to prevent speculative bit read-write race
-          pending_w_v_o = mem_rev_yumi_o & mem_rev_last_i & rev_pma_cacheable_addr_lo;
+          // uncached only mode doesn't set pending bits
+          pending_w_v_o = mem_rev_yumi_o & mem_rev_last_i & rev_pma_cacheable_addr_lo & cce_normal_mode_r;
           pending_w_addr_o = mem_rev_header_cast_i.addr;
           pending_o = 1'b0;
 
@@ -534,7 +535,7 @@ module bp_cce_msg
           // decrement pending bits if operating in normal mode and request was made
           // to coherent memory space
           // must be on last beat to prevent speculative bit read-write race
-          pending_w_v_o = mem_rev_yumi_o & mem_rev_last_i & rev_pma_cacheable_addr_lo;
+          pending_w_v_o = mem_rev_yumi_o & mem_rev_last_i & rev_pma_cacheable_addr_lo & cce_normal_mode_r;
           pending_w_addr_o = mem_rev_header_cast_i.addr;
           pending_o = 1'b0;
 

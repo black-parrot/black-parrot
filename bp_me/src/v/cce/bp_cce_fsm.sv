@@ -845,7 +845,8 @@ module bp_cce_fsm
         fsm_cmd_data_lo = fsm_rev_data_li;
 
         // decrement pending bit on mem response dequeue (same as lce cmd send)
-        pending_w_v = fsm_rev_yumi_lo & fsm_rev_last_li & rev_pma_cacheable_addr_lo;
+        // uncached only mode doesn't set pending bits
+        pending_w_v = fsm_rev_yumi_lo & fsm_rev_last_li & rev_pma_cacheable_addr_lo & cce_normal_mode_r;
         pending_busy = pending_w_v;
         pending_w_addr = fsm_rev_header_li.addr;
         pending_li = 1'b0;
@@ -879,8 +880,8 @@ module bp_cce_fsm
         end
 
         // decrement pending bit on last mem response transfer if targeting L1 cacheable address
-        // cce_normal_mode accounted for by rev_pma
-        pending_w_v = fsm_rev_yumi_lo & fsm_rev_last_li & rev_pma_cacheable_addr_lo;
+        // uncached only mode doesn't set pending bits
+        pending_w_v = fsm_rev_yumi_lo & fsm_rev_last_li & rev_pma_cacheable_addr_lo & cce_normal_mode_r;
         pending_busy = pending_w_v;
         pending_w_addr = fsm_rev_header_li.addr;
         pending_li = 1'b0;
