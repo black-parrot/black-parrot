@@ -726,7 +726,8 @@ module bp_be_dcache
     begin
       cache_req_cast_o = '0;
       cache_req_cast_o.addr = paddr_tv_r;
-      cache_req_cast_o.data = nonblocking_req ? wbuf_entry_in.data : st_data_tv_r;
+      // Uncached AMOs are performed downstream, so they send rs2 and not the result of the D$ ALU
+      cache_req_cast_o.data = (nonblocking_req & ~(uncached_tv_r & decode_tv_r.amo_op)) ? wbuf_entry_in.data : st_data_tv_r;
       cache_req_cast_o.hit = load_hit_tv;
       cache_req_cast_o.id = '0;
 
