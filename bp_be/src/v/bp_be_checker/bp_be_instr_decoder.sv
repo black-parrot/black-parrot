@@ -421,8 +421,9 @@ module bp_be_instr_decoder
                 begin
                   decode_cast_o.pipe_mem_early_v = 1'b1;
                   decode_cast_o.fu_op            = e_dcache_op_inval;
+                  // Drops the dirty blocks of all programs, so not in U-mode
                   // TODO: Implement for multicore
-                  illegal_instr_o = dcache_features_p[e_cfg_coherent];
+                  illegal_instr_o = dcache_features_p[e_cfg_coherent] | decode_info_cast_i.u_mode;
                 end
               `RV64_CMO_CLEAN_ALL:
                 begin
@@ -458,16 +459,18 @@ module bp_be_instr_decoder
                   decode_cast_o.pipe_mem_early_v = 1'b1;
                   decode_cast_o.dcache_cbo_v     = 1'b1;
                   decode_cast_o.fu_op            = e_dcache_op_binval;
+                  // Not in U-mode until xenvcfg.CBIE exists
                   // TODO: Implement for ucode
-                  illegal_instr_o = (cce_type_p == e_cce_ucode);
+                  illegal_instr_o = (cce_type_p == e_cce_ucode) | decode_info_cast_i.u_mode;
                 end
               `RV64_CBO_FLUSH:
                 begin
                   decode_cast_o.pipe_mem_early_v = 1'b1;
                   decode_cast_o.dcache_cbo_v     = 1'b1;
                   decode_cast_o.fu_op            = e_dcache_op_bflush;
+                  // Not in U-mode until xenvcfg.CBCFE exists
                   // TODO: Implement for ucode
-                  illegal_instr_o = (cce_type_p == e_cce_ucode);
+                  illegal_instr_o = (cce_type_p == e_cce_ucode) | decode_info_cast_i.u_mode;
                 end
               `RV64_CMO_PREFETCHI:
                 begin
