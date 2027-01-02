@@ -36,7 +36,9 @@
   //   16'h0200 - 16'h03ff: fe config
   //   16'h0400 - 16'h05ff: be config
   //   16'h0600 - 16'h07ff: me config
-  //   16'h0800 - 16'h7fff: reserved
+  //   16'h0800 - 16'h0fff: reserved
+  //   16'h1000 - 16'h1fff: parameter rom
+  //   16'h2000 - 16'h7fff: reserved
   //   16'h8000 - 16'h8fff: cce ucode
 
   localparam cfg_base_addr_gp           = (dev_id_width_gp+dev_addr_width_gp)'('h0020_0000);
@@ -60,6 +62,11 @@
   localparam cfg_reg_cce_mode_gp        = (dev_addr_width_gp)'('h0_0608);
   localparam cfg_mem_cce_ucode_base_gp  = (dev_addr_width_gp)'('h0_8000);
   localparam cfg_mem_cce_ucode_match_gp = (dev_addr_width_gp)'('h0_8???);
+  // bp_proc_param_s, a 32-bit word per field in declaration order, then the sentinel
+  localparam cfg_mem_param_rom_base_gp  = (dev_addr_width_gp)'('h0_1000);
+  localparam cfg_mem_param_rom_match_gp = (dev_addr_width_gp)'('h0_1???);
+  // "LAST" in ASCII. Software checks it to catch stale field offsets
+  localparam param_rom_sentinel_gp      = 32'h4c41_5354;
 
 `endif
 
