@@ -51,8 +51,9 @@ module bp_me_cfg_slice
   `declare_bp_bedrock_if(paddr_width_p, lce_id_width_p, cce_id_width_p, did_width_p, lce_assoc_p);
   `bp_cast_o(bp_cfg_bus_s, cfg_bus);
 
-  localparam reg_els_lp = 10;
+  localparam reg_els_lp = 11;
 
+  logic param_rom_r_v_li, param_rom_w_v_li;
   logic cord_r_v_li, did_r_v_li, host_did_r_v_li, hio_mask_r_v_li;
   logic cord_w_v_li, did_w_v_li, host_did_w_v_li, hio_mask_w_v_li;
   logic cce_ucode_r_v_li, cce_mode_r_v_li, dcache_mode_r_v_li, icache_mode_r_v_li;
@@ -67,7 +68,8 @@ module bp_me_cfg_slice
      ,.reg_data_width_p(dword_width_gp)
      ,.reg_addr_width_p(dev_addr_width_gp)
      ,.els_p(reg_els_lp)
-     ,.base_addr_p({cfg_reg_cord_gp, cfg_reg_did_gp, cfg_reg_host_did_gp, cfg_reg_hio_mask_gp
+     ,.base_addr_p({cfg_mem_param_rom_match_gp
+                    ,cfg_reg_cord_gp, cfg_reg_did_gp, cfg_reg_host_did_gp, cfg_reg_hio_mask_gp
                     ,cfg_reg_cce_mode_gp, cfg_reg_dcache_mode_gp, cfg_reg_icache_mode_gp
                     ,cfg_mem_cce_ucode_match_gp
                     ,cfg_reg_npc_match_gp, cfg_reg_freeze_gp
@@ -75,12 +77,14 @@ module bp_me_cfg_slice
      )
    cfgs_register
     (.*
-     ,.r_v_o({cord_r_v_li, did_r_v_li, host_did_r_v_li, hio_mask_r_v_li
+     ,.r_v_o({param_rom_r_v_li
+              ,cord_r_v_li, did_r_v_li, host_did_r_v_li, hio_mask_r_v_li
               ,cce_mode_r_v_li, dcache_mode_r_v_li, icache_mode_r_v_li
               ,cce_ucode_r_v_li
               ,npc_r_v_li, freeze_r_v_li
               })
-     ,.w_v_o({cord_w_v_li, did_w_v_li, host_did_w_v_li, hio_mask_w_v_li
+     ,.w_v_o({param_rom_w_v_li
+              ,cord_w_v_li, did_w_v_li, host_did_w_v_li, hio_mask_w_v_li
               ,cce_mode_w_v_li, dcache_mode_w_v_li, icache_mode_w_v_li
               ,cce_ucode_w_v_li
               ,npc_w_v_li, freeze_w_v_li
@@ -124,6 +128,22 @@ module bp_me_cfg_slice
   assign cce_ucode_addr_o = addr_lo[3+:cce_pc_width_p];
   assign cce_ucode_data_o = data_lo[0+:cce_instr_width_gp];
 
+  localparam param_els_lp = `BSG_CDIV($bits(proc_param_lp),word_width_gp) + 1;
+  localparam lg_param_els_lp = `BSG_SAFE_CLOG2(param_els_lp);
+  // Last field first
+  wire [lg_param_els_lp-1:0] param_rom_addr_li = param_els_lp-1'b1-addr_lo[2+:lg_param_els_lp];
+  logic [word_width_gp-1:0] param_rom_data_lo;
+  bsg_rom_param
+   #(.data_p({proc_param_lp, param_rom_sentinel_gp})
+     ,.data_width_p($bits(proc_param_lp)+word_width_gp)
+     ,.width_p(word_width_gp)
+     ,.els_p(param_els_lp)
+     )
+   param_rom
+    (.addr_i(param_rom_addr_li)
+     ,.data_o(param_rom_data_lo)
+     );
+
   logic [core_id_width_p-1:0] core_id_li;
   logic [cce_id_width_p-1:0]  cce_id_li;
   logic [lce_id_width_p-1:0]  icache_id_li, dcache_id_li;
@@ -160,6 +180,7 @@ module bp_me_cfg_slice
   assign data_li[7] = host_did_i;
   assign data_li[8] = did_i;
   assign data_li[9] = cord_i;
+  assign data_li[10] = {2{param_rom_data_lo}};
 
 endmodule
 
