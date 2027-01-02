@@ -128,11 +128,9 @@ module bp_me_cfg_slice
   assign cce_ucode_addr_o = addr_lo[3+:cce_pc_width_p];
   assign cce_ucode_data_o = data_lo[0+:cce_instr_width_gp];
 
-  // The parameter ROM, so software on any system can read the configuration.
-  //   Each 32-bit word fills both halves of the dword, and writes are dropped
   localparam param_els_lp = `BSG_CDIV($bits(proc_param_lp),word_width_gp) + 1;
   localparam lg_param_els_lp = `BSG_SAFE_CLOG2(param_els_lp);
-  // The ROM holds the struct's last field first
+  // Last field first
   wire [lg_param_els_lp-1:0] param_rom_addr_li = param_els_lp-1'b1-addr_lo[2+:lg_param_els_lp];
   logic [word_width_gp-1:0] param_rom_data_lo;
   bsg_rom_param
