@@ -27,9 +27,9 @@ module bp_nonsynth_host
 
   `declare_bp_bedrock_if(paddr_width_p, lce_id_width_p, cce_id_width_p, did_width_p, lce_assoc_p);
 
-  localparam bedrock_reg_els_lp = 8;
-  logic putint_r_v_li, signature_r_v_li, paramrom_r_v_li, bootrom_r_v_li, finish_r_v_li, getchar_r_v_li, putchar_r_v_li, putch_core_r_v_li;
-  logic putint_w_v_li, signature_w_v_li, paramrom_w_v_li, bootrom_w_v_li, finish_w_v_li, getchar_w_v_li, putchar_w_v_li, putch_core_w_v_li;
+  localparam bedrock_reg_els_lp = 7;
+  logic putint_r_v_li, signature_r_v_li, bootrom_r_v_li, finish_r_v_li, getchar_r_v_li, putchar_r_v_li, putch_core_r_v_li;
+  logic putint_w_v_li, signature_w_v_li, bootrom_w_v_li, finish_w_v_li, getchar_w_v_li, putchar_w_v_li, putch_core_w_v_li;
   logic [dev_addr_width_gp-1:0] addr_lo;
   logic [`BSG_WIDTH(`BSG_SAFE_CLOG2(dword_width_gp/8))-1:0] size_lo;
   logic [dword_width_gp-1:0] data_lo;
@@ -39,12 +39,12 @@ module bp_nonsynth_host
      ,.reg_data_width_p(dword_width_gp)
      ,.reg_addr_width_p(dev_addr_width_gp)
      ,.els_p(bedrock_reg_els_lp)
-     ,.base_addr_p({putint_match_addr_gp, signature_match_addr_gp, paramrom_match_addr_gp, bootrom_match_addr_gp, finish_match_addr_gp, getchar_match_addr_gp, putchar_match_addr_gp, putch_core_match_addr_gp})
+     ,.base_addr_p({putint_match_addr_gp, signature_match_addr_gp, bootrom_match_addr_gp, finish_match_addr_gp, getchar_match_addr_gp, putchar_match_addr_gp, putch_core_match_addr_gp})
      )
    register
     (.*
-     ,.r_v_o({putint_r_v_li, signature_r_v_li, paramrom_r_v_li, bootrom_r_v_li, finish_r_v_li, getchar_r_v_li, putchar_r_v_li, putch_core_r_v_li})
-     ,.w_v_o({putint_w_v_li, signature_w_v_li, paramrom_w_v_li, bootrom_w_v_li, finish_w_v_li, getchar_w_v_li, putchar_w_v_li, putch_core_w_v_li})
+     ,.r_v_o({putint_r_v_li, signature_r_v_li, bootrom_r_v_li, finish_r_v_li, getchar_r_v_li, putchar_r_v_li, putch_core_r_v_li})
+     ,.w_v_o({putint_w_v_li, signature_w_v_li, bootrom_w_v_li, finish_w_v_li, getchar_w_v_li, putchar_w_v_li, putch_core_w_v_li})
      ,.addr_o(addr_lo)
      ,.size_o(size_lo)
      ,.data_o(data_lo)
@@ -52,24 +52,6 @@ module bp_nonsynth_host
      );
   localparam byte_offset_width_lp = 3;
   wire [core_id_width_p-1:0] addr_core_enc = addr_lo[byte_offset_width_lp+:core_id_width_p];
-
-  localparam param_els_lp = `BSG_CDIV($bits(proc_param_lp),word_width_gp) + 1;
-  localparam lg_param_els_lp = `BSG_SAFE_CLOG2(param_els_lp);
-  logic [lg_param_els_lp-1:0] paramrom_addr_li;
-  logic [word_width_gp-1:0] paramrom_data_lo;
-  // Reverse address to index in reverse struct order
-  assign paramrom_addr_li = param_els_lp-1'b1-addr_lo[2+:lg_param_els_lp];
-  bsg_rom_param
-   #(.data_p({proc_param_lp, param_rom_sentinel_gp})
-     ,.data_width_p($bits(proc_param_lp)+word_width_gp)
-     ,.width_p(word_width_gp)
-     ,.els_p(param_els_lp)
-     )
-   param_rom
-    (.addr_i(paramrom_addr_li)
-     ,.data_o(paramrom_data_lo)
-     );
-  wire [bedrock_block_width_p-1:0] paramrom_final_lo = {bedrock_block_width_p/word_width_gp{paramrom_data_lo}};
 
   int stdout[num_core_p];
   int stdout_global;
@@ -125,12 +107,7 @@ module bp_nonsynth_host
         $fclose(stdout[j]);
     end
 
-  assign data_li[0] = '0;
-  assign data_li[1] = '0;
-  assign data_li[2] = '0;
-  assign data_li[3] = '0;
-  assign data_li[4] = '0;
-  assign data_li[5] = paramrom_final_lo;
+  assign data_li = '0;
 
 endmodule
 
