@@ -169,7 +169,8 @@ module bp_unicore
       wire is_host_fwd     = is_my_core & is_local & (device_fwd_li == host_dev_gp);
 
       wire is_io_fwd       = is_host_fwd | is_other_hio | is_other_core;
-      wire is_l2s_fwd      = ~is_local & ~is_io_fwd;
+      wire is_cache_fwd    = is_my_core & is_local & (device_fwd_li >= cache_dev_gp) & (device_fwd_li < cache_dev_gp + l2_slices_p);
+      wire is_l2s_fwd      = is_cache_fwd | (~is_local & ~is_io_fwd);
       wire is_loopback_fwd = ~is_cfg_fwd & ~is_clint_fwd & ~is_io_fwd & ~is_l2s_fwd;
 
       localparam lg_l2_slices_lp = `BSG_SAFE_CLOG2(l2_slices_p);
@@ -178,7 +179,7 @@ module bp_unicore
        #(.bp_params_p(bp_params_p))
        slice_select
         (.paddr_i(local_addr)
-         ,.data_i()
+         ,.data_i(proc_fwd_data_lo[i])
 
          ,.dram_o()
          ,.daddr_o()
