@@ -165,7 +165,7 @@ module bp_cce_src_sel
           e_opd_cce_id:            src_a_o[0+:cce_id_width_p] = cfg_bus_cast.cce_id;
           e_opd_num_lce:           src_a_o[0+:lce_id_width_p] = num_lce_p[0+:lce_id_width_p+1];
           e_opd_num_cce:           src_a_o[0+:cce_id_width_p] = num_cce_p[0+:cce_id_width_p+1];
-          e_opd_num_wg:            src_a_o[0+:lg_num_way_groups_lp] = num_way_groups_lp[0+:lg_num_way_groups_lp];
+          e_opd_num_wg:            src_a_o[0+:lg_num_way_groups_lp+1] = num_way_groups_lp[0+:lg_num_way_groups_lp+1];
           e_opd_auto_fwd_msg:      src_a_o[0] = auto_fwd_msg_i;
           e_opd_coh_state_default: src_a_o[0+:$bits(bp_coh_states_e)] = coh_state_default_i;
           default:                 src_a_o = '0;
@@ -234,7 +234,7 @@ module bp_cce_src_sel
       end
       e_src_sel_special: begin
         unique case (src_b_i.special)
-          e_opd_req_lce:         src_b_o[0+:lce_id_width_p] = mshr.lce_id;
+          e_opd_req_lce:         src_b_o[0+:did_width_p+lce_id_width_p] = {mshr.src_did, mshr.lce_id};
           e_opd_req_addr:        src_b_o[0+:paddr_width_p] = mshr.paddr;
           e_opd_req_way:         src_b_o[0+:lce_assoc_width_p] = mshr.way_id;
           e_opd_lru_addr:        src_b_o[0+:paddr_width_p] = mshr.lru_paddr;
@@ -258,7 +258,7 @@ module bp_cce_src_sel
           e_opd_cce_id:            src_b_o[0+:cce_id_width_p] = cfg_bus_cast.cce_id;
           e_opd_num_lce:           src_b_o[0+:lce_id_width_p] = num_lce_p[0+:lce_id_width_p+1];
           e_opd_num_cce:           src_b_o[0+:cce_id_width_p] = num_cce_p[0+:cce_id_width_p+1];
-          e_opd_num_wg:            src_b_o[0+:lg_num_way_groups_lp] = num_way_groups_lp[0+:lg_num_way_groups_lp];
+          e_opd_num_wg:            src_b_o[0+:lg_num_way_groups_lp+1] = num_way_groups_lp[0+:lg_num_way_groups_lp+1];
           e_opd_auto_fwd_msg:      src_b_o[0] = auto_fwd_msg_i;
           e_opd_coh_state_default: src_b_o[0+:$bits(bp_coh_states_e)] = coh_state_default_i;
           default:                 src_b_o = '0;
