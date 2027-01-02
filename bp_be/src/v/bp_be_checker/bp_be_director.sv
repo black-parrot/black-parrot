@@ -135,8 +135,8 @@ module bp_be_director
         e_freeze
         ,e_fencei
         ,e_wait : state_n = commit_pkt_cast_i.resume ? e_cmd_fence : state_r;
-        // e_cmd_fence:
-        default : state_n = cmd_empty_r_lo ? e_run : state_r;
+        // e_cmd_fence: also wait for a command that is enqueued in this cycle
+        default : state_n = (cmd_empty_r_lo & ~fe_cmd_nonattaboy_v) ? e_run : state_r;
       endcase
 
       // always break to WFI or FENCEI states if these are received
