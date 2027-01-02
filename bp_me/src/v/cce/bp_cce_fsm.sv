@@ -657,6 +657,13 @@ module bp_cce_fsm
 
   wire invalidate_flag = inv_sharers | uc_inv_sharers | upgrade_inv_owner;
 
+  // an LCE sends cbo.clean/flush/inval as an amoor.d of 0. This is complete once the L1 copies are
+  // flushed and any writeback is acknowledged, so it is never sent to memory
+  wire bflush_flag = mshr_r.flags.uncached & mshr_r.flags.write_not_read
+                     & (mshr_r.msg_subop == e_bedrock_amoor)
+                     & (mshr_r.msg_size == e_bedrock_msg_size_8)
+                     & (fsm_req_data_li[0+:dword_width_gp] == '0);
+
   always_comb begin
     state_n = state_r;
     mshr_n = mshr_r;
@@ -1630,7 +1637,22 @@ module bp_cce_fsm
       // amo/uc after inv_ack/wb_response, issue op to memory
       // writes pending bit
       e_uc_coherent_mem_fwd: begin
-        if (~pending_busy & ~mem_credits_empty) begin
+        if (fsm_req_v_li & bflush_flag) begin
+          // the pending bit is set until memory acknowledges the writeback, if there was one
+          pending_r_v = 1'b1;
+          if (~pending_lo & ~lce_cmd_busy) begin
+            fsm_cmd_v_lo = fsm_cmd_ready_then_li;
+            fsm_req_yumi_lo = fsm_cmd_v_lo;
+
+            fsm_cmd_header_lo.msg_type.cmd = e_bedrock_cmd_uc_st_done;
+            fsm_cmd_header_lo.addr = mshr_r.paddr;
+            fsm_cmd_header_lo.payload.dst_id = mshr_r.lce_id;
+            fsm_cmd_header_lo.payload.src_did = mshr_r.src_did;
+
+            state_n = fsm_req_yumi_lo ? e_ready : e_uc_coherent_mem_fwd;
+          end
+
+        end else if (~pending_busy & ~mem_credits_empty) begin
           // r&v on mem cmd header
           // v->y on lce req header
           // r&v on lce req data
