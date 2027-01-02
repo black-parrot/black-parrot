@@ -229,7 +229,8 @@ module bp_be_detector
       frs3_data_haz_v[2] = (decode.frs3_r_v & rs3_match_vector[2])
                            & (dep_status_r[2].fma_fwb_v | dep_status_r[2].long_fwb_v);
 
-      fence_haz_v        = decode.fence_v & ~mem_ordered_i;
+      // mem_ordered_i does not cover the instruction in EX1 yet
+      fence_haz_v        = decode.fence_v & (dep_status_r[0].v | ~mem_ordered_i);
       cmd_haz_v          = cmd_full_i;
 
       // CSRs are accessed in EX1, but retiring instructions update CSR state
