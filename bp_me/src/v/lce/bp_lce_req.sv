@@ -139,7 +139,8 @@ module bp_lce_req
   wire miss_v_li        = cache_req_v_i & miss_load_v_li | miss_store_v_li;
   // it is legal to flush on all clean, invalidate and flush ops. This is
   //   easier because an uncached amoor causes an automatic flush of the L1.
-  //   We send an aligned amoor.d of 0, which fits in one beat and leaves the L2 data unchanged
+  //   We send an aligned amoor.d of 0, which fits in one beat. The CCE completes it after the
+  //   flush, without accessing the L2
   wire bflush_v_li      = cache_req_v_i & cache_req_cast_i.msg_type inside {e_cache_bclean, e_cache_binval, e_cache_bflush};
   wire clean_v_li       = cache_req_v_i & cache_req_cast_i.msg_type inside {e_cache_clean};
   wire uc_load_v_li     = cache_req_v_i & cache_req_cast_i.msg_type inside {e_uc_load};
