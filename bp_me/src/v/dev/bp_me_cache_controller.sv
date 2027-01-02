@@ -175,10 +175,7 @@ module bp_me_cache_controller
   //   [l1uc_l2uc_base, l1uc_end) bypasses the L2 as well
   wire is_uc_op   = (local_addr_li >= l1uc_l2uc_base_lp) && (local_addr_li < l1uc_end_lp);
   wire is_word_op = (fsm_fwd_header_li.size == e_bedrock_msg_size_4);
-  // An LCE sends cbo.clean/flush/inval as a block-sized amoor of 0, for the CCE to write back and
-  //   invalidate the L1 copies. The L2 only has AMOs up to a doubleword, so it must write nothing
-  wire is_block_amo = (fsm_fwd_header_li.size > e_bedrock_msg_size_8)
-    & (fsm_fwd_header_li.subop != e_bedrock_store);
+  wire is_zero_op = (fsm_fwd_data_li[0+:dword_width_gp] == '0);
 
   logic [lg_l2_blocks_lp-1:0] set_cnt;
   logic set_clear, set_up;
@@ -406,7 +403,9 @@ module bp_me_cache_controller
                         e_bedrock_amoadd : cache_pkt.opcode = is_word_op ? AMOADD_W : AMOADD_D;
                         e_bedrock_amoxor : cache_pkt.opcode = is_word_op ? AMOXOR_W : AMOXOR_D;
                         e_bedrock_amoand : cache_pkt.opcode = is_word_op ? AMOAND_W : AMOAND_D;
-                        e_bedrock_amoor  : cache_pkt.opcode = is_word_op ? AMOOR_W : AMOOR_D;
+                        // An LCE sends cbo.clean/flush/inval as an amoor.d of 0, which is just a load.
+                        //   This doesn't need L2 AMO support, which multicore lacks
+                        e_bedrock_amoor  : cache_pkt.opcode = is_word_op ? AMOOR_W : is_zero_op ? LD : AMOOR_D;
                         e_bedrock_amomin : cache_pkt.opcode = is_word_op ? AMOMIN_W : AMOMIN_D;
                         e_bedrock_amomax : cache_pkt.opcode = is_word_op ? AMOMAX_W : AMOMAX_D;
                         e_bedrock_amominu: cache_pkt.opcode = is_word_op ? AMOMINU_W : AMOMINU_D;
@@ -424,7 +423,7 @@ module bp_me_cache_controller
 
             cache_pkt.addr = fwd_pkt_daddr_lo;
             cache_pkt.data = fwd_pkt_data_lo;
-            cache_pkt.mask = is_block_amo ? '0 : cache_pkt_mask_lo;
+            cache_pkt.mask = cache_pkt_mask_lo;
 
             if (is_uc_op)
               begin
