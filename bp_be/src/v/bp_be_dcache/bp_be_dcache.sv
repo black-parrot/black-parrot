@@ -726,7 +726,8 @@ module bp_be_dcache
     begin
       cache_req_cast_o = '0;
       cache_req_cast_o.addr = paddr_tv_r;
-      cache_req_cast_o.data = nonblocking_req ? wbuf_entry_in.data : st_data_tv_r;
+      // Uncached AMOs are performed downstream, so they send rs2 and not the result of the D$ ALU
+      cache_req_cast_o.data = (nonblocking_req & ~(uncached_tv_r & decode_tv_r.amo_op)) ? wbuf_entry_in.data : st_data_tv_r;
       cache_req_cast_o.hit = load_hit_tv;
       cache_req_cast_o.id = '0;
 
@@ -842,8 +843,9 @@ module bp_be_dcache
   wire tag_mem_slow_read = tag_mem_pkt_yumi_o & (tag_mem_pkt_cast_i.opcode == e_cache_tag_mem_read);
   wire tag_mem_slow_write = tag_mem_pkt_yumi_o & (tag_mem_pkt_cast_i.opcode != e_cache_tag_mem_read);
   // An uncached hit drops the line only with the accepted request, which makes the engine write it back
+  // A block op drops its block only once the engine has taken its request (#1416)
   wire tag_mem_fast_write = (v_tv_r & uncached_tv_r & load_hit_tv & cache_req_yumi_i & ~snoop_tv_r)
-    || (v_tv_r & decode_tv_r.binval_op & load_hit_tv & ~snoop_tv_r);
+    || (v_tv_r & decode_tv_r.binval_op & load_hit_tv & ~snoop_tv_r & ~any_miss_tv);
   assign tag_mem_write_hazard = tag_mem_fast_write;
 
   assign tag_mem_v_li = tag_mem_fast_read | tag_mem_slow_read | tag_mem_slow_write | tag_mem_fast_write;
@@ -1034,10 +1036,12 @@ module bp_be_dcache
     & ~stat_mem_fast_write
     & ~(wbuf_snoop_match_lo & (stat_mem_pkt_cast_i.opcode == e_cache_stat_mem_read));
 
+  // cbo.inval without a request drops the block here, all other cache block operations leave this to the engine
+  wire stat_mem_fast_clear = decode_tv_r.binval_op & ~(blocking_req | nonblocking_req);
   logic [`BSG_SAFE_MINUS(assoc_p, 2):0] lru_decode_data_lo;
   logic [`BSG_SAFE_MINUS(assoc_p, 2):0] lru_decode_mask_lo;
   wire [lg_assoc_lp-1:0] lru_decode_way_li =
-    v_tv_r ? decode_tv_r.store_op ? store_hit_way_tv : load_hit_way_tv : stat_mem_pkt_cast_i.way_id;
+    stat_mem_fast_write ? decode_tv_r.store_op ? store_hit_way_tv : load_hit_way_tv : stat_mem_pkt_cast_i.way_id;
   bsg_lru_pseudo_tree_decode
    #(.ways_p(assoc_p))
    lru_decode
@@ -1049,8 +1053,8 @@ module bp_be_dcache
   logic [assoc_p-1:0] dirty_mask_lo;
   if (features_p[e_cfg_writeback])
     begin : tdm
-      wire dirty_mask_v_li = stat_mem_slow_write || (v_tv_r & decode_tv_r.store_op);
-      wire [lg_assoc_lp-1:0] dirty_mask_way_li = v_tv_r ? store_hit_way_tv : stat_mem_pkt_cast_i.way_id;
+      wire dirty_mask_v_li = stat_mem_slow_write || (v_tv_r & (decode_tv_r.store_op | decode_tv_r.lr_op | stat_mem_fast_clear));
+      wire [lg_assoc_lp-1:0] dirty_mask_way_li = lru_decode_way_li;
       bsg_decode_with_v
        #(.num_out_p(assoc_p))
        dirty_mask_decode
@@ -1067,7 +1071,7 @@ module bp_be_dcache
     end
 
   always_comb
-    case ({v_tv_r, stat_mem_pkt_cast_i.opcode})
+    case ({stat_mem_fast_write, stat_mem_pkt_cast_i.opcode})
       {1'b0, e_cache_stat_mem_set_clear}:
         begin
           stat_mem_data_li = '0;
@@ -1078,9 +1082,9 @@ module bp_be_dcache
           stat_mem_data_li = '0;
           stat_mem_mask_li = '{lru: '0, dirty: dirty_mask_lo};
         end
-      default : // v_tv_r
+      default : // stat_mem_fast_write
         begin
-          stat_mem_data_li = '{lru: lru_decode_data_lo, dirty: '1};
+          stat_mem_data_li = '{lru: lru_decode_data_lo, dirty: {assoc_p{~stat_mem_fast_clear}}};
           stat_mem_mask_li = '{lru: lru_decode_mask_lo, dirty: dirty_mask_lo};
         end
     endcase
@@ -1105,8 +1109,8 @@ module bp_be_dcache
       logic [tag_width_p-1:0] load_reserved_tag_r;
       logic load_reserved_v_r;
 
-      // Set reservation on successful LR, without a cache miss or upgrade request
-      wire set_reservation = v_tv_r & decode_tv_r.lr_op & store_hit_tv & ~snoop_tv_r;
+      // Set reservation on successful LR, including one that restarts after its miss or upgrade request
+      wire set_reservation = v_tv_r & decode_tv_r.lr_op & store_hit_tv;
       // All SCs clear the reservation (regardless of success)
       // Invalidates from other harts which match the reservation address clear the reservation
       // Also invalidate on trap
@@ -1196,14 +1200,15 @@ module bp_be_dcache
   logic fill_uncached_r;
   logic [paddr_width_p-1:0] fill_paddr_r;
   logic [dword_width_gp-1:0] fill_st_data_r;
+  logic [data_width_p-1:0] fill_ld_data_r;
   bp_be_dcache_decode_s fill_decode_r;
   bsg_dff_en
-   #(.width_p(1+dword_width_gp+paddr_width_p+$bits(bp_be_dcache_decode_s)))
+   #(.width_p(1+dword_width_gp+data_width_p+paddr_width_p+$bits(bp_be_dcache_decode_s)))
    mshr_reg
     (.clk_i(clk_i)
      ,.en_i(blocking_sent)
-     ,.data_i({uncached_tv_r, st_data_tv_r, paddr_tv_r, decode_tv_r})
-     ,.data_o({fill_uncached_r, fill_st_data_r, fill_paddr_r, fill_decode_r})
+     ,.data_i({uncached_tv_r, st_data_tv_r, ld_data_dword_merged, paddr_tv_r, decode_tv_r})
+     ,.data_o({fill_uncached_r, fill_st_data_r, fill_ld_data_r, fill_paddr_r, fill_decode_r})
      );
 
   if (features_p[e_cfg_hit_under_miss])
@@ -1234,10 +1239,14 @@ module bp_be_dcache
          );
 
       assign snoop_v = fill_restart_tv;
+      // The tag, dirty bit and reservation of the block are final only after the fill, so cache block
+      //   operations and LR/SC wait for it (#1360: an SC must not overtake an LR that missed)
+      wire block_hazard = decode_tl_r.binval_op | decode_tl_r.bclean_op | decode_tl_r.lr_op | decode_tl_r.sc_op;
       assign fill_hazard = !is_ready & v_tl_r
-        & |(fill_index == index_tl)
-        & |(fill_hit_r & load_hit_tl)
-        & |(fill_bank_mask_r & bank_sel_one_hot_tl);
+        & (block_hazard
+           | (|(fill_index == index_tl)
+              & |(fill_hit_r & load_hit_tl)
+              & |(fill_bank_mask_r & bank_sel_one_hot_tl)));
     end
   else
     begin : nhum
@@ -1251,7 +1260,13 @@ module bp_be_dcache
   wire [assoc_p-1:0] pseudo_hit =
     (data_mem_pkt_v_i << data_mem_pkt_cast_i.way_id) | (tag_mem_pkt_v_i << tag_mem_pkt_cast_i.way_id);
   assign snoop_hit      = {3{pseudo_hit}};
-  assign snoop_ld_data  = data_mem_data_li;
+  // The data of the packet itself (data_mem_data_li carries a store while the write buffer drains).
+  //   An upgrade (st_wakeup) resolves the miss with a tag write and no fill or uncached data:
+  //   the block is resident and unchanged, so replay the dword read at the miss
+  wire snoop_fill_v = data_mem_pkt_v_i & (data_mem_pkt_cast_i.opcode != e_cache_data_mem_read);
+  assign snoop_ld_data  = snoop_fill_v
+    ? data_mem_pkt_data_li
+    : {(block_width_p/data_width_p){fill_ld_data_r}};
   assign snoop_paddr    = fill_paddr_r;
   assign snoop_st_data  = fill_st_data_r;
   assign snoop_decode   = fill_decode_r;
