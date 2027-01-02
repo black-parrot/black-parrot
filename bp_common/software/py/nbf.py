@@ -80,10 +80,11 @@ class NBF:
 
   # constructor
   def __init__(self, ncpus, ucode_file, mem_file, mem_size, checkpoint_file, config, skip_zeros,
-          data_width, boot_pc, debug, verify):
+          data_width, boot_pc, debug, verify, nl2e=0):
 
     # input parameters
     self.ncpus = ncpus
+    self.nl2e = nl2e
     self.ucode_file = ucode_file
     self.mem_file = mem_file
     self.mem_size = mem_size
@@ -121,6 +122,12 @@ class NBF:
 
   def print_nbf_allcores(self, opcode, addr, data):
     for i in range(self.ncpus):
+       full_addr = addr + (i << cfg_core_offset)
+       self.print_nbf(opcode, full_addr, data)
+
+  # The core tiles and then the L2E tiles, which have a CCE and no core
+  def print_nbf_allcces(self, opcode, addr, data):
+    for i in range(self.ncpus + self.nl2e):
        full_addr = addr + (i << cfg_core_offset)
        self.print_nbf(opcode, full_addr, data)
 
@@ -243,13 +250,13 @@ class NBF:
     if self.config:
       # Write CCE ucode
       if self.ucode_file:
-        for core in range(self.ncpus):
+        for tile in range(self.ncpus + self.nl2e):
           for i in range(len(self.ucode)):
-            full_addr = cfg_base_addr + cfg_mem_base_cce_ucode + (core << cfg_core_offset) + i*8
+            full_addr = cfg_base_addr + cfg_mem_base_cce_ucode + (tile << cfg_core_offset) + i*8
             self.print_nbf(3, full_addr, self.ucode[i])
 
-      # Write I$, D$, and CCE modes
-      self.print_nbf_allcores(2, cfg_base_addr + cfg_reg_cce_mode, 1)
+      # Write I$, D$, and CCE modes. LCEs wait for a sync from every CCE
+      self.print_nbf_allcces(2, cfg_base_addr + cfg_reg_cce_mode, 1)
       self.print_nbf_allcores(2, cfg_base_addr + cfg_reg_icache_mode, 1)
       self.print_nbf_allcores(2, cfg_base_addr + cfg_reg_dcache_mode, 1)
 
@@ -343,6 +350,19 @@ def run_self_tests():
           self.assertIn("03_0000000080000000_0807060504030201", records)
           self.assertEqual(records[-1], "ff_0000000000000000_0000000000000000")
 
+      def test_config_sets_l2e_cces_but_not_their_caches(self):
+          converter = NBF(1, None, None, 0, None, True, True, 64, None, False, False, nl2e=1)
+          converter.ucode = [0x11, 0x22]
+          converter.ucode_file = "ucode.mem"
+          records = []
+          converter.print_nbf = lambda *record: records.append(record)
+          converter.dump()
+          tile1 = 1 << cfg_core_offset
+          self.assertIn((3, tile1 + cfg_base_addr + cfg_mem_base_cce_ucode + 8, 0x22), records)
+          self.assertIn((2, tile1 + cfg_base_addr + cfg_reg_cce_mode, 1), records)
+          self.assertNotIn((2, tile1 + cfg_base_addr + cfg_reg_icache_mode, 1), records)
+          self.assertNotIn((2, tile1 + cfg_base_addr + cfg_reg_freeze, 0), records)
+
   suite = unittest.defaultTestLoader.loadTestsFromTestCase(NBFTest)
   result = unittest.TextTestRunner(verbosity=2).run(suite)
   return 0 if result.wasSuccessful() else 1
@@ -355,6 +375,7 @@ if __name__ == "__main__":
   parser = argparse.ArgumentParser()
   parser.add_argument("--self-test", action="store_true", help="Run converter regression tests and exit")
   parser.add_argument('--ncpus', type=int, default=1, help='number of BlackParrot cores')
+  parser.add_argument('--nl2e', type=int, default=0, help='number of L2 extension (L2E) tiles')
   parser.add_argument('--ucode', dest='ucode_file', metavar='ucode.mem', help='CCE ucode file')
   parser.add_argument("--mem", dest='mem_file', metavar='prog.mem', help='DRAM verilog file')
   parser.add_argument("--mem_size", type=int, default=16, help='DRAM size in MiB')
@@ -372,5 +393,5 @@ if __name__ == "__main__":
     sys.exit(run_self_tests())
 
   converter = NBF(args.ncpus, args.ucode_file, args.mem_file, args.mem_size, args.checkpoint_file, args.config,
-          args.skip_zeros, args.data_width, args.boot_pc, args.debug, args.verify)
+          args.skip_zeros, args.data_width, args.boot_pc, args.debug, args.verify, args.nl2e)
   converter.dump()

@@ -89,6 +89,13 @@ module bp_nonsynth_cfg_loader
           write_register(j, cfg_reg_dcache_mode_gp, 0, e_lce_mode_normal);
           write_register(j, cfg_reg_npc_gp, 0, dram_base_addr_gp);
         end
+      // L2E tiles have a CCE and no core. LCEs wait for a sync from every CCE
+      for (int j = num_core_p; j < num_core_p+num_l2e_p; j++)
+        begin
+          if (cce_type_p == e_cce_ucode) for (int k = 0; k < num_cce_instr_ram_els_p; k++)
+            write_register(j, cfg_mem_cce_ucode_base_gp, k, ucode_mem[k]);
+          write_register(j, cfg_reg_cce_mode_gp, 0, e_cce_mode_normal);
+        end
       for (int i = 0; i < 5; i++) @(posedge clk_i);
       for (int j = 0; j < num_core_p; j++) write_register(j, cfg_reg_freeze_gp, 0, e_core_status_run);
 
